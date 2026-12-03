@@ -1,2 +1,10 @@
 *.asv
 *.pdf
+
+
+# LaTeX
+*.fdb_latexmk
+*.fls
+*.log
+*.aux
+*.synctex.gz

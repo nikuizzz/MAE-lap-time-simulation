@@ -1,0 +1,130 @@
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tabularx}
+\usepackage[margin=2.3cm]{geometry}
+
+% Text still to be filled in before uploading
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+
+\parindent0pt
+\parskip0.5em
+
+\begin{document}
+
+{\small MAE Final Work Proposal \hfill Name: Nikita Ziuzin}
+
+\hrule
+\medskip
+
+\begin{center}
+{\Large\bf Lap Time Simulation of a Formula 1 Car in MATLAB:\\[0.3ex]
+Optimising Vehicle Setup for a Given Track and Weather}
+\end{center}
+
+\section*{Motivation}
+
+I want to work in motorsport, where simulation is a central tool: it allows engineers to compare
+setups before the car runs on track. I am also building an ESP32-based telemetry device for
+karting, and I have previously done machine learning projects on racing strategy and advice.
+This work is an opportunity to study the part I have not yet covered: a physical model of the car
+itself, and how its parameters turn into lap time.
+
+\section*{Aim}
+
+The aim is to develop a MATLAB application, with a graphical interface, that computes the speed
+profile and lap time of a racing car on real circuits. The application will be used to answer one
+question: \emph{what is the best setup for a given track under the weather conditions of a given day?}
+
+\section*{Method}
+
+\textbf{Vehicle model.} The car is first modelled as a point mass subject to engine power,
+aerodynamic drag, downforce and a tyre grip limit. For example, the maximum speed $v$ in a corner
+of radius $R$ satisfies
+\[
+\frac{m v^2}{R} = \mu \left( m g + \tfrac{1}{2} \rho\, C_l A\, v^2 \right),
+\]
+where $m$ is the mass, $\mu$ the friction coefficient, $\rho$ the air density and $C_l A$ the
+downforce coefficient times the reference area.
+
+\textbf{Setup parameters.} The main setup variable is the aerodynamic wing level, which changes
+downforce and drag together: more downforce raises corner speeds, but the additional drag lowers the
+speed on the straights. This relation can be modelled by 
+$C_d A = C_{d0} A + k\,(C_l A)^2$, where $C_d A$ is the drag coefficient times the reference area of the wing and
+the constants $C_{d0} A$ and $k$ are estimated or calibrated. Gear ratios could be added with the optional gearbox,
+and brake balance and weight distribution with the optional bicycle model.
+
+\textbf{Speed profile.} The speed profile is the function $v(s)$ giving the speed of the car at each
+distance $s$ along the lap. It is computed on a track divided into small segments of length
+$\Delta s_i$ (that will have to be determined), in three steps: (1) the cornering limit above gives the highest speed allowed at each
+point; (2) a forward pass from point $i$ to point $i+1$ limits how fast the speed can rise, given the
+available acceleration $a_i$; (3) a backward pass limits it so that the car can brake in time for
+what comes next, given the available deceleration $d_i>0$:
+\[
+v_{i+1} \le \sqrt{v_i^2 + 2 a_i\, \Delta s_i}, \qquad
+v_i \le \sqrt{v_{i+1}^2 + 2 d_i\, \Delta s_i}.
+\]
+The profile is the highest speed satisfying all three limits, and the lap time follows as
+$T \approx \sum_i \Delta s_i / \bar v_i$, where $\bar v_i$ is the mean speed over segment $i$.
+
+\textbf{Tracks.} Real circuit layouts will be built from public georeferenced data (such as the
+TUMFTM racetrack database, OpenStreetMap or position traces obtained with the FastF1 library),
+from which the curvature and heading of each segment are computed.
+
+\textbf{Weather.} Historical data for the chosen day (for instance from Open-Meteo or FastF1) will
+provide air temperature, pressure and humidity, which determine the air density, and wind speed
+and direction, which determine the relative airspeed on each segment.
+
+\textbf{Validation.} The model will be calibrated on one dry session and compared with public
+telemetry from a different session. Absolute lap times are not expected to match exactly, since
+fuel load, tyres, engine modes and driver are only partially known; the comparison will focus on
+the shape of the speed profile, corner speeds and braking points.
+
+\section*{Planned scope}
+
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\hline
+\textbf{Core} & Point-mass lap time solver; two or three real circuits; graphical interface to
+change the car parameters, launch simulations and compare runs (lap time, speed against distance,
+track map coloured by speed); setup parameter study.\\
+\hline
+\textbf{Expected} & Historical weather (air density and wind); friction ellipse (grip shared between
+braking and cornering); comparison with real telemetry.\\
+\hline
+\textbf{Optional} & Gearbox and engine map; automatic setup tuning and optimisation; effect of rain on tyre grip; bicycle model with load transfer between front and rear axles.\\
+\hline
+\end{tabularx}
+
+\section*{Schedule}
+
+\begin{tabularx}{\textwidth}{@{}lX@{}}  
+\hline
+\textbf{Dec 15} & First draft: introduction and theoretical background, together with at least the
+track processing function and the lap time solver.\\
+\hline
+\textbf{Dec 30} & Final submission: complete application and report with a demo.\\
+\hline
+\end{tabularx}
+
+\section*{Relation to other work}
+
+This work has not been developed, in whole or in part, for any other subject, and I have not
+previously written a lap time simulator. It is, however, related to some previous
+experiences and projects of mine:
+
+\begin{itemize}
+\item \textbf{Self-organised study of vehicle dynamics} from courses gathered on the internet and problems generated by AI
+(not part of any subject). It covered topics such as maximum corner speed, the grip envelope and so on.
+The overlap is in the theoretical background: the project I'm proposing applies those concepts in a MATLAB
+application.
+\item \textbf{Apprenticeship at Renault/Alpine}. I am following a work-study program back in my home country (France) where I work for Renault/Alpine as an Android Software Engineer. I have already built multiple apps closely linked to motorsports.
+\item \textbf{ESP32 karting telemetry device} (in progress). A personal project (in duo) that aims to create a portable telemetry device that could be used during karting sessions to record telemetry and analyse it afterwards.
+\item \textbf{Machine learning on racing strategy and real-time advice}. A previous project where we built a machine learning model that predicts the time lost in a corner based on the driver's inputs (throttle, braking) and gives real-time advice.
+\end{itemize}
+
+\end{document}
