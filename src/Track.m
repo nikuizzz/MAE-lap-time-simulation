@@ -42,31 +42,23 @@ classdef Track
             % Inner / outer lines
             cX = trackLinePoints(:, 1)';
             cY = trackLinePoints(:, 2)';
-            cWR = trackLinePoints(:, 3); % width to the right
-            cWL = trackLinePoints(:, 4); % width to the left
+            cWR = trackLinePoints(:, 3)'; % width to the right
+            cWL = trackLinePoints(:, 4)'; % width to the left
 
-            nbPoints = size(trackLinePoints, 1);
-                
-            [lX, lY, rX, rY] = deal(zeros(1, nbPoints));
+            % Each value contains the n+1 element of cX,cY, with the first
+            % value being the last one (wrapping with mod)
+            shifted_cX = [cX(end), cX(1:end-1)];
+            shifted_cY = [cY(end), cY(1:end-1)];
 
-            for n = 1:size(trackLinePoints, 1)
-                cx = cX(n);
-                cy = cY(n);
-                
-                next = mod(n, nbPoints) + 1; % so that the last point checks it's direction to the first one
+            % Compass bearing (0° is north)
+            thetaToNextPoint = atan2(shifted_cY - cY, shifted_cX - cX) - pi / 2;
 
-                ncx = cX(next);
-                ncy = cY(next);
-
-                theta = atan2(ncy - cy, ncx - cx) - pi / 2; % 0 deg = North
-
-                % We assume that all of the tracks are mapped in the same
-                % direction and that the left border is the outer border.
-                lX(n) = cx - cWL(n) * sin(theta - pi / 2);
-                lY(n) = cy + cWL(n) * cos(theta - pi / 2);
-                rX(n) = cx - cWR(n) * sin(theta + pi / 2);
-                rY(n) = cy + cWR(n) * cos(theta + pi / 2);
-            end
+            % We assume that all of the tracks are mapped in the same
+            % direction and that the left border is the outer border.
+            lX = cX - cWL .* sin(thetaToNextPoint - pi / 2);
+            lY = cY + cWL .* cos(thetaToNextPoint - pi / 2);
+            rX = cX - cWR .* sin(thetaToNextPoint + pi / 2);
+            rY = cY + cWR .* cos(thetaToNextPoint + pi / 2);
 
             % Comment for later: when plotting, the first point of each
             % vector should be added to the end of that vector so that plot
