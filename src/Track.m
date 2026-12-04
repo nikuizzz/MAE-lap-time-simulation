@@ -19,18 +19,18 @@ classdef Track
     end
 
     methods
-        function obj = Track(Name)
-            obj.Name = Name;
+        function obj = Track(name)
+            obj.Name = name;
 
-            [LeftLine, RightLine, RacingLine, CenterLine] = GetTrackLines(obj);
+            [leftLine, rightLine, racingLine, centerLine] = getTrackLines(obj);
 
-            obj.LeftLine = LeftLine;
-            obj.RightLine = RightLine;
-            obj.RacingLine = RacingLine;
-            obj.LengthM = CenterLine.LengthM;
+            obj.LeftLine = leftLine;
+            obj.RightLine = rightLine;
+            obj.RacingLine = racingLine;
+            obj.LengthM = centerLine.LengthM;
         end
 
-        function r = GetCurvatureRadius(obj, n)
+        function r = getCurvatureRadius(obj, n)
             assert(1 <= n && n <= obj.RacingLine.NbPoints,2);*
 
             r = 0;
@@ -38,14 +38,14 @@ classdef Track
     end
 
     methods(Access = private)
-        function [LeftLine, RightLine, RacingLine, CenterLine] = GetTrackLines(obj)
+        function [leftLine, rightLine, racingLine, centerLine] = getTrackLines(obj)
             % TODO: add validation
 
-            RacingLinePath = obj.TrackFolder + obj.RacingLineFolder + obj.Name + ".csv";
-            TrackLinePath = obj.TrackFolder + obj.TrackLineFolder + obj.Name + ".csv";
+            racingLinePath = obj.TrackFolder + obj.RacingLineFolder + obj.Name + ".csv";
+            trackLinePath = obj.TrackFolder + obj.TrackLineFolder + obj.Name + ".csv";
 
-            racingLinePoints = readmatrix(RacingLinePath)';
-            trackLinePoints = readmatrix(TrackLinePath)';
+            racingLinePoints = readmatrix(racingLinePath)';
+            trackLinePoints = readmatrix(trackLinePath)';
 
             % Racing line (trajectory)
             tX = racingLinePoints(1, :);
@@ -59,11 +59,11 @@ classdef Track
 
             % Each value contains the n+1 element of cX,cY, with the first
             % value being the last one (wrapping with mod)
-            shifted_cX = [cX(end), cX(1:end-1)];
-            shifted_cY = [cY(end), cY(1:end-1)];
+            shiftedCX = [cX(end), cX(1:end-1)];
+            shiftedCY = [cY(end), cY(1:end-1)];
 
             % Compass bearing (0° is north)
-            thetaToNextPoint = atan2(shifted_cY - cY, shifted_cX - cX) - pi / 2;
+            thetaToNextPoint = atan2(shiftedCY - cY, shiftedCX - cX) - pi / 2;
 
             % We assume that all of the tracks are mapped in the same
             % direction and that the left border is the outer border.
@@ -76,10 +76,10 @@ classdef Track
             % vector should be added to the end of that vector so that plot
             % draws a continuous line
  
-            LeftLine = TrackLine(lX, lY);
-            RightLine = TrackLine(rX, rY);
-            RacingLine = TrackLine(tX, tY);
-            CenterLine = TrackLine(cX, cY);
+            leftLine = TrackLine(lX, lY);
+            rightLine = TrackLine(rX, rY);
+            racingLine = TrackLine(tX, tY);
+            centerLine = TrackLine(cX, cY);
         end
     end
 end
