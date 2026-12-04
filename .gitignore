@@ -1,6 +1,8 @@
 *.asv
 *.pdf
 
+NOTES.md
+
 
 # LaTeX
 *.fdb_latexmk

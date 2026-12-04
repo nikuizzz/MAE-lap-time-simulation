@@ -12,3 +12,4 @@ function [d] = GetAvailableDeceleration(Vehicle, v, lat_g, lon_g)
     d = 4; % dummy value
 end
 
+

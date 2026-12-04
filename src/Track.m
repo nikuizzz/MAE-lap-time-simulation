@@ -4,6 +4,11 @@ classdef Track
         LeftLine TrackLine
         RightLine TrackLine
         RacingLine TrackLine
+        LengthM double;
+    end
+
+    properties(Access = private)
+        TrackPointsCount int16
     end
 
     properties (Constant)
@@ -17,33 +22,40 @@ classdef Track
         function obj = Track(Name)
             obj.Name = Name;
 
-            [LeftLine, RightLine, RacingLine] = GetTrackLines(obj);
+            [LeftLine, RightLine, RacingLine, CenterLine] = GetTrackLines(obj);
 
             obj.LeftLine = LeftLine;
             obj.RightLine = RightLine;
             obj.RacingLine = RacingLine;
+            obj.LengthM = CenterLine.LengthM;
+        end
+
+        function r = GetCurvatureRadius(obj, n)
+            assert(1 <= n && n <= obj.RacingLine.NbPoints,2);*
+
+            r = 0;
         end
     end
 
     methods(Access = private)
-        function [LeftLine, RightLine, RacingLine] = GetTrackLines(obj)
+        function [LeftLine, RightLine, RacingLine, CenterLine] = GetTrackLines(obj)
             % TODO: add validation
 
             RacingLinePath = obj.TrackFolder + obj.RacingLineFolder + obj.Name + ".csv";
             TrackLinePath = obj.TrackFolder + obj.TrackLineFolder + obj.Name + ".csv";
 
-            racingLinePoints = readmatrix(RacingLinePath);
-            trackLinePoints = readmatrix(TrackLinePath);
+            racingLinePoints = readmatrix(RacingLinePath)';
+            trackLinePoints = readmatrix(TrackLinePath)';
 
             % Racing line (trajectory)
-            tX = racingLinePoints(:, 1)';
-            tY = racingLinePoints(:, 2)';
+            tX = racingLinePoints(1, :);
+            tY = racingLinePoints(2, :);
 
             % Inner / outer lines
-            cX = trackLinePoints(:, 1)';
-            cY = trackLinePoints(:, 2)';
-            cWR = trackLinePoints(:, 3)'; % width to the right
-            cWL = trackLinePoints(:, 4)'; % width to the left
+            cX = trackLinePoints(1, :);
+            cY = trackLinePoints(2, :);
+            cWR = trackLinePoints(3, :); % width to the right
+            cWL = trackLinePoints(4, :); % width to the left
 
             % Each value contains the n+1 element of cX,cY, with the first
             % value being the last one (wrapping with mod)
@@ -67,6 +79,7 @@ classdef Track
             LeftLine = TrackLine(lX, lY);
             RightLine = TrackLine(rX, rY);
             RacingLine = TrackLine(tX, tY);
+            CenterLine = TrackLine(cX, cY);
         end
     end
 end

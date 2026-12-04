@@ -1,7 +1,7 @@
 classdef PointMassVehicle
     properties
         Mass double;                     % kg
-        Wing Wing;                       % Wing
-        FrictionCoefficient double;      %
+        Body AerodynamicSurface;         % Body
+        FrictionCoefficient double;      % µ 
     end
 end
