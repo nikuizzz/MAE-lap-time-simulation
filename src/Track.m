@@ -19,33 +19,54 @@ classdef Track
     end
 
     methods
-        function obj = Track(name)
-            obj.Name = name;
+        function obj = Track(Name)
+            obj.Name = Name;
 
-            [leftLine, rightLine, racingLine, centerLine] = getTrackLines(obj);
+            [LeftLine, RightLine, RacingLine, CenterLine] = GetTrackLines(obj);
 
-            obj.LeftLine = leftLine;
-            obj.RightLine = rightLine;
-            obj.RacingLine = racingLine;
-            obj.LengthM = centerLine.LengthM;
+            obj.LeftLine = LeftLine;
+            obj.RightLine = RightLine;
+            obj.RacingLine = RacingLine;
+            obj.LengthM = CenterLine.LengthM;
         end
 
         function r = getCurvatureRadius(obj, n)
-            assert(1 <= n && n <= obj.RacingLine.NbPoints,2);*
+            assert(1 <= n && n <= obj.RacingLine.NbPoints,2);
 
-            r = 0;
+            obj.RacingLine.NbPoints
+
+            prevIndex = mod(n-2, obj.RacingLine.NbPoints) + 1
+            n
+            nextIndex = mod(n, obj.RacingLine.NbPoints) + 1
+                
+            aX = obj.RacingLine.X(prevIndex)
+            aY = obj.RacingLine.Y(prevIndex)
+            bX = obj.RacingLine.X(n)
+            bY = obj.RacingLine.Y(n)
+            cX = obj.RacingLine.X(nextIndex)
+            cY = obj.RacingLine.Y(nextIndex)
+
+            a = norm([bX bY] - [cX cY])
+            b = norm([aX aY] - [cX cY])
+            c = norm([bX bY] - [aX aY])
+
+            cosA = (b^2+c^2-a^2)/ (2 * b *c)
+
+            A = acos(cosA)
+
+            r = a / (2 * sin(180 - A));
         end
     end
 
     methods(Access = private)
-        function [leftLine, rightLine, racingLine, centerLine] = getTrackLines(obj)
+        function [LeftLine, RightLine, RacingLine, CenterLine] = GetTrackLines(obj)
             % TODO: add validation
 
-            racingLinePath = obj.TrackFolder + obj.RacingLineFolder + obj.Name + ".csv";
-            trackLinePath = obj.TrackFolder + obj.TrackLineFolder + obj.Name + ".csv";
+            RacingLinePath = obj.TrackFolder + obj.RacingLineFolder + obj.Name + ".csv";
+            TrackLinePath = obj.TrackFolder + obj.TrackLineFolder + obj.Name + ".csv";
 
-            racingLinePoints = readmatrix(racingLinePath)';
-            trackLinePoints = readmatrix(trackLinePath)';
+            racingLinePoints = readmatrix(RacingLinePath)';
+            trackLinePoints = readmatrix(TrackLinePath)';
 
             % Racing line (trajectory)
             tX = racingLinePoints(1, :);
@@ -59,11 +80,11 @@ classdef Track
 
             % Each value contains the n+1 element of cX,cY, with the first
             % value being the last one (wrapping with mod)
-            shiftedCX = [cX(end), cX(1:end-1)];
-            shiftedCY = [cY(end), cY(1:end-1)];
+            shifted_cX = [cX(end), cX(1:end-1)];
+            shifted_cY = [cY(end), cY(1:end-1)];
 
             % Compass bearing (0° is north)
-            thetaToNextPoint = atan2(shiftedCY - cY, shiftedCX - cX) - pi / 2;
+            thetaToNextPoint = atan2(shifted_cY - cY, shifted_cX - cX) - pi / 2;
 
             % We assume that all of the tracks are mapped in the same
             % direction and that the left border is the outer border.
@@ -76,10 +97,10 @@ classdef Track
             % vector should be added to the end of that vector so that plot
             % draws a continuous line
  
-            leftLine = TrackLine(lX, lY);
-            rightLine = TrackLine(rX, rY);
-            racingLine = TrackLine(tX, tY);
-            centerLine = TrackLine(cX, cY);
+            LeftLine = TrackLine(lX, lY);
+            RightLine = TrackLine(rX, rY);
+            RacingLine = TrackLine(tX, tY);
+            CenterLine = TrackLine(cX, cY);
         end
     end
 end
