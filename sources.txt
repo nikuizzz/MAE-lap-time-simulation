@@ -3,3 +3,4 @@ https://github.com/TUMFTM/racetrack-database/tree/master
 https://github.com/TUMFTM/global_racetrajectory_optimization
 https://www.researchgate.net/publication/319408004_Passive_variable_rear-wing_aerodynamics_of_an_open-wheel_racing_car
 http://www.jameshakewill.com/Lap_Time_Simulation.pdf
+https://en.wikipedia.org/wiki/Menger_curvature

@@ -30,31 +30,35 @@ classdef Track
             obj.LengthM = CenterLine.LengthM;
         end
 
-        function r = getCurvatureRadius(obj, n)
-            assert(1 <= n && n <= obj.RacingLine.NbPoints,2);
+        function kappa = getCurvature(obj)
+            P = 1:obj.RacingLine.NbPoints;
 
-            obj.RacingLine.NbPoints
-
-            prevIndex = mod(n-2, obj.RacingLine.NbPoints) + 1
-            n
-            nextIndex = mod(n, obj.RacingLine.NbPoints) + 1
+            prevIndex = mod(P-2, obj.RacingLine.NbPoints) + 1;
+            nextIndex = mod(P, obj.RacingLine.NbPoints) + 1;
                 
-            aX = obj.RacingLine.X(prevIndex)
-            aY = obj.RacingLine.Y(prevIndex)
-            bX = obj.RacingLine.X(n)
-            bY = obj.RacingLine.Y(n)
-            cX = obj.RacingLine.X(nextIndex)
-            cY = obj.RacingLine.Y(nextIndex)
+            aX = obj.RacingLine.X(prevIndex);
+            aY = obj.RacingLine.Y(prevIndex);
+            bX = obj.RacingLine.X(P);
+            bY = obj.RacingLine.Y(P);
+            cX = obj.RacingLine.X(nextIndex);
+            cY = obj.RacingLine.Y(nextIndex);
 
-            a = norm([bX bY] - [cX cY])
-            b = norm([aX aY] - [cX cY])
-            c = norm([bX bY] - [aX aY])
+            % Menger curvature formula (with area)
 
-            cosA = (b^2+c^2-a^2)/ (2 * b *c)
+            vABx = bX - aX;
+            vABy = bY - aY;
+            vACx = cX - aX;
+            vACy = cY - aY;
 
-            A = acos(cosA)
+            ab = hypot(aX - bX, aY - bY);
+            ac = hypot(aX - cX, aY - cY);
+            bc = hypot(cX - bX, cY - bY);
 
-            r = a / (2 * sin(180 - A));
+            uv = vABx .* vACy - vABy .* vACx;
+
+            area = (1/2) .* abs(uv);
+
+            kappa = (4 * area) ./ ( abs(ab) .* abs(ac) .* abs(bc));
         end
     end
 

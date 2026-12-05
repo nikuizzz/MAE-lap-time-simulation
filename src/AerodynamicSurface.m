@@ -6,6 +6,12 @@ classdef AerodynamicSurface
     end
 
     methods
+        function obj = AerodynamicSurface(liftCoeff, dragCoeff, area)
+            obj.LiftCoeff = liftCoeff;
+            obj.DragCoeff = dragCoeff;
+            obj.Area = area;
+        end
+
         function fd = getDragForce(rho, v)
             % Fd = Cd * ½ρv2 * A
             fd = obj.DragCoeff * 1/2 * rho * v^2 * obj.Area;
