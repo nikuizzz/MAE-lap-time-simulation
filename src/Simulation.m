@@ -6,7 +6,7 @@ classdef Simulation
     end
 
     properties (Constant)
-        g = 9.81                         % kg/m^2
+        g = 9.81                         % m/s^2
     end
 
     methods

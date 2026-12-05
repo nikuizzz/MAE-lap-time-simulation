@@ -1,9 +1,9 @@
 clear; clc; close all;
 
 track = Track("Catalunya");
-body = AerodynamicSurface(0, 0.525, 1.46);
-wing = AerodynamicSurface(-1, 0.2, 0.3);
-vehicle = PointMassVehicle(1000, body, wing, 1.4);
+body = AerodynamicSurface(-2.20, 1.56, 1);
+wing = AerodynamicSurface(-2.68, 0, 1);
+vehicle = PointMassVehicle(733, body, wing, 1.8);
 simulation = Simulation(track, vehicle);
 
 cX = [track.RacingLine.X track.RacingLine.X(1)];
@@ -42,14 +42,16 @@ colorbar;
 
 V = simulation.getMaximumVelocityVector();
 V = [V V(1)];
+Vkmh = V .* 3.6
 
 lowSpeedColor  = [1 0 0];    % red
 highSpeedColor = [1 1 0];    % yellow
 speedCmap = interp1([0 1], [lowSpeedColor; highSpeedColor], linspace(0,1,n));
 
 figure; axis equal; axis off;
-title(sprintf("Circuit: %s, Maximum velocity", track.Name));
-patch([cX(:); NaN], [cY(:); NaN], [V(:); NaN], ...
+title(sprintf("Circuit: %s, Maximum cornering speed (km/h)", track.Name));
+patch([cX(:); NaN], [cY(:); NaN], [Vkmh(:); NaN], ...
     'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 2);
 colormap(speedCmap);
-colorbar;
+cb = colorbar;
+cb.Label.String = "Speed (km/h)";
