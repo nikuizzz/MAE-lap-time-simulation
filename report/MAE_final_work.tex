@@ -1,1 +1,146 @@
 % Final work report
+
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{url}
+\usepackage{placeins}
+\usepackage[margin=2.3cm]{geometry}
+
+% Text still to be filled in before uploading
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+
+\graphicspath{{images/}}
+
+\parindent0pt
+\parskip0.5em
+
+\begin{document}
+
+{\small MAE Final Work Report \hfill Name: Nikita Ziuzin}
+
+\hrule
+\medskip
+
+\begin{center}
+{\Large\bf Lap Time Simulation of a Formula 1 Car in MATLAB:\\[0.3ex]
+Optimising Vehicle Setup for a Given Track and Weather}
+\end{center}
+
+\section{Theoretical background}
+\label{sec:theory}
+
+\section{Car setup}
+\label{sec:car}
+
+% F1 car parameters, from the TUMFTM laptime-simulation F1 model (F1_Shanghai.ini):
+% https://github.com/TUMFTM/laptime-simulation/blob/master/laptimesim/input/vehicles/F1_Shanghai.ini
+% The source only gives the products C*A, so each surface uses a 1 m^2 reference
+% area and its coefficients are the C*A values. Negative lift = downforce.
+%   - total drag area c_w_a = 1.56 m^2 (put on the body, no split given)
+%   - downforce areas c_z_a_f = 2.20 m^2 (front), c_z_a_r = 2.68 m^2 (rear)
+%   - mass 733 kg incl. driver, no fuel
+%   - tyres: mu_y 1.85 (front) / 2.15 (rear) at 3000 N, decreasing with load
+%     -> 1.8 used as a single point-mass value (assumption)
+%   - power (not used yet): 575 kW engine + 120 kW electric motor
+
+\section{Track coordinates and race line}
+\label{sec:track}
+
+The TUMFTM racetrack database GitHub repository~\cite{tumftm_tracks} provides us with the
+necessary mapping information about several circuit coordinates. For each circuit it includes two
+CSV files, one being the one representing the actual race line, optimized with the minimum
+curvature method. It only contains $X$ and $Y$ coordinates. And the second file, the track file,
+gives us the center line of the track plus the widths on the left and on the right. With this
+information we can easily plot each circuit that is present in the racetrack database, and we will
+be later using it, especially the race line, for all of our lap time simulations, supposing that
+the ideal race line is the one taken by the virtual driver.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.75\textwidth]{plot_track.png}
+\caption{Catalunya circuit plotted from the TUMFTM racetrack database: race line and left and right
+track borders.}
+\label{fig:track}
+\end{figure}
+
+We will be using the Barcelona-Catalunya track for our project (Figure~\ref{fig:track}).
+
+\section{Track curvature}
+\label{sec:curvature}
+
+In order to calculate $v_{\max}$ (see Section~\ref{sec:theory}), we have to compute the curvature
+of the track at any given sector that will be used instead of the radius in the formula. In order
+to do that we will be using the Menger curvature formula~\cite{menger,hakewill} that allows us to
+compute the curvature of a given section of the track using three points. We'll be calculating the
+curvature for every minisector of the track, a minisector being the line between two points of the
+track mapping done in the previous section, which are spaced on average by 5 meters. Thus, the
+points that we will be using are $A$, $B$ and $C$, $A$ being the start of the previous minisector,
+$B$ being the start of the current minisector and $C$ being the start of the next minisector. Using
+the Menger curvature formula, we can obtain a vector that gives us the curvature for each
+minisector. And we can plot it against the track map to evaluate the curvature of the track and to
+visualize it (Figure~\ref{fig:curvature}).
+
+\begin{figure}[htb]
+\centering
+\begin{subfigure}{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_corner_curvature.png}
+\caption{Whole circuit.}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_corner_curvature_zoomed.png}
+\caption{Zoom on a corner.}
+\end{subfigure}
+\caption{Curvature of the Catalunya race line (m$^{-1}$).}
+\label{fig:curvature}
+\end{figure}
+
+\section{Theoretical maximum speed}
+\label{sec:vmax}
+
+Now that we have the race line and we have calculated the track curvature at any point of the
+track, we can apply the formula \todo{reference to the $v_{\max}$ equation} to compute the
+theoretical maximum speed at each point of our circuit.
+
+The values that we are getting from this formula are not capped by any maximum speed limit. Neither
+are they following a speed profile that has actual acceleration and deceleration limits. Thus the
+values that we are getting are way faster than the actual car would go with a speed profile
+defined. And this will be the main focus of the next sections.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.75\textwidth]{plot_max_speed.png}
+\caption{Theoretical maximum cornering speed on the Catalunya circuit. Points where the speed is
+not limited by grip, or where the limit is above 350~km/h, are shown in yellow (display limit
+only).}
+\label{fig:vmax}
+\end{figure}
+
+\FloatBarrier
+
+\begin{thebibliography}{9}
+
+\bibitem{tumftm_tracks}
+TUM Institute of Automotive Technology (TUMFTM), \emph{Racetrack database}, GitHub repository.
+\url{https://github.com/TUMFTM/racetrack-database}
+
+\bibitem{menger}
+\emph{Menger curvature}, Wikipedia.
+\url{https://en.wikipedia.org/wiki/Menger_curvature}
+
+\bibitem{hakewill}
+J.~Hakewill, \emph{Lap Time Simulation}.
+\url{http://www.jameshakewill.com/Lap_Time_Simulation.pdf}
+
+\end{thebibliography}
+
+\end{document}
