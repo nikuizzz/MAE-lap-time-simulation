@@ -14,4 +14,7 @@ classdef PointMassVehicle
             obj.FrictionCoefficient = frictionCoefficient;
         end
     end
+
+    % NEXT STEP: add available acceleration & deceleration functions, calculate the speed profile
+    % report: track mapping, curvature, maximum speed, downforce action
 end

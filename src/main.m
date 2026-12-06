@@ -40,9 +40,11 @@ colorbar;
 
 % Plotting the maximum velocity 
 
-V = simulation.getMaximumVelocityVector();
-V = [V V(1)];
-Vkmh = V .* 3.6
+S = simulation.getMaximumSpeedVector();
+S = [S S(1)];
+Skmh = S .* 3.6;
+displayMaxKmh = 350;
+SkmhPlot = min(Skmh, displayMaxKmh);
 
 lowSpeedColor  = [1 0 0];    % red
 highSpeedColor = [1 1 0];    % yellow
@@ -50,8 +52,9 @@ speedCmap = interp1([0 1], [lowSpeedColor; highSpeedColor], linspace(0,1,n));
 
 figure; axis equal; axis off;
 title(sprintf("Circuit: %s, Maximum cornering speed (km/h)", track.Name));
-patch([cX(:); NaN], [cY(:); NaN], [Vkmh(:); NaN], ...
+patch([cX(:); NaN], [cY(:); NaN], [SkmhPlot(:); NaN], ...
     'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 2);
 colormap(speedCmap);
+clim([min(Skmh) displayMaxKmh]);
 cb = colorbar;
 cb.Label.String = "Speed (km/h)";

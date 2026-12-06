@@ -15,7 +15,7 @@ classdef Simulation
             obj.Vehicle = vehicle;
         end
 
-        function V = getMaximumVelocityVector(obj)
+        function S = getMaximumSpeedVector(obj)
             mu = obj.Vehicle.FrictionCoefficient;
             rho = obj.AirDensity;
             m = obj.Vehicle.Mass;
@@ -37,7 +37,17 @@ classdef Simulation
 
             % V = nthroot(((mu*Fn) ^ 2) ./ ((m ./ (1 ./ kappa) .^ 2) + ( (1/2) * rho * A * Cd ) ^ 2), 4);
             % sometimes it returns imaginary numbers for very high speed
-            V = sqrt( (mu * N0) ./ ( sqrt((m .* kappa) .^ 2 + Drag^2) + mu * Lift ));
+            num = (mu * N0);
+            den = ( sqrt((m .* kappa) .^ 2 + Drag^2) + mu * Lift );
+
+            % temporary solution to avoid imaginary numbers
+            % den <= 0: the grip added by downforce grows faster with v^2 than
+            % the force the corner needs, so grip never limits the speed here.
+            % These points get no cornering limit (Inf); the forward pass
+            % (power and drag) will set their speed later.
+            S = Inf(size(kappa));
+            gripLimited = den > 0;
+            S(gripLimited) = sqrt(num ./ den(gripLimited));
         end
     end
 end
