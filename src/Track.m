@@ -4,11 +4,10 @@ classdef Track
         LeftLine TrackLine
         RightLine TrackLine
         RacingLine TrackLine
-        LengthM double;
-    end
-
-    properties(Access = private)
-        TrackPointsCount int16
+        LengthM double
+        NbSimulationPoints double
+        Curvature (1, :) double
+        MiniSectorLength (1, :) double
     end
 
     properties (Constant)
@@ -22,48 +21,21 @@ classdef Track
         function obj = Track(Name)
             obj.Name = Name;
 
-            [LeftLine, RightLine, RacingLine, CenterLine] = GetTrackLines(obj);
+            [LeftLine, RightLine, RacingLine, CenterLine] = obj.getTrackLines();
 
             obj.LeftLine = LeftLine;
             obj.RightLine = RightLine;
             obj.RacingLine = RacingLine;
             obj.LengthM = CenterLine.LengthM;
+            obj.NbSimulationPoints = RacingLine.NbPoints; 
+            obj.Curvature = obj.getCurvature();
+            obj.MiniSectorLength = obj.getMiniSectorsLength();
         end
 
-        function kappa = getCurvature(obj)
-            P = 1:obj.RacingLine.NbPoints;
-
-            prevIndex = mod(P-2, obj.RacingLine.NbPoints) + 1;
-            nextIndex = mod(P, obj.RacingLine.NbPoints) + 1;
-                
-            aX = obj.RacingLine.X(prevIndex);
-            aY = obj.RacingLine.Y(prevIndex);
-            bX = obj.RacingLine.X(P);
-            bY = obj.RacingLine.Y(P);
-            cX = obj.RacingLine.X(nextIndex);
-            cY = obj.RacingLine.Y(nextIndex);
-
-            % Menger curvature formula (with area)
-
-            vABx = bX - aX;
-            vABy = bY - aY;
-            vACx = cX - aX;
-            vACy = cY - aY;
-
-            ab = hypot(aX - bX, aY - bY);
-            ac = hypot(aX - cX, aY - cY);
-            bc = hypot(cX - bX, cY - bY);
-
-            uv = vABx .* vACy - vABy .* vACx;
-
-            area = (1/2) .* abs(uv);
-
-            kappa = (4 * area) ./ ( abs(ab) .* abs(ac) .* abs(bc));
-        end
     end
 
     methods(Access = private)
-        function [LeftLine, RightLine, RacingLine, CenterLine] = GetTrackLines(obj)
+        function [LeftLine, RightLine, RacingLine, CenterLine] = getTrackLines(obj)
             % TODO: add validation
 
             RacingLinePath = obj.TrackFolder + obj.RacingLineFolder + obj.Name + ".csv";
@@ -105,6 +77,47 @@ classdef Track
             RightLine = TrackLine(rX, rY);
             RacingLine = TrackLine(tX, tY);
             CenterLine = TrackLine(cX, cY);
+        end
+
+        function D = getMiniSectorsLength(obj)
+            aX = obj.RacingLine.X;
+            aY = obj.RacingLine.Y;
+
+            bX = [aX(end), aX(1:end-1)];
+            bY = [aY(end), aY(1:end-1)];
+
+            D = hypot(aX - bX, aY - bY);
+        end
+
+        function K = getCurvature(obj)
+            P = 1:obj.RacingLine.NbPoints;
+
+            prevIndex = mod(P-2, obj.RacingLine.NbPoints) + 1;
+            nextIndex = mod(P, obj.RacingLine.NbPoints) + 1;
+
+            aX = obj.RacingLine.X(prevIndex);
+            aY = obj.RacingLine.Y(prevIndex);
+            bX = obj.RacingLine.X(P);
+            bY = obj.RacingLine.Y(P);
+            cX = obj.RacingLine.X(nextIndex);
+            cY = obj.RacingLine.Y(nextIndex);
+
+            % Menger curvature formula (with area)
+
+            vABx = bX - aX;
+            vABy = bY - aY;
+            vACx = cX - aX;
+            vACy = cY - aY;
+
+            ab = hypot(aX - bX, aY - bY);
+            ac = hypot(aX - cX, aY - cY);
+            bc = hypot(cX - bX, cY - bY);
+
+            uv = vABx .* vACy - vABy .* vACx;
+
+            area = (1/2) .* abs(uv);
+
+            K = (4 * area) ./ ( abs(ab) .* abs(ac) .* abs(bc));
         end
     end
 end

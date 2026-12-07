@@ -5,3 +5,5 @@ https://www.researchgate.net/publication/319408004_Passive_variable_rear-wing_ae
 http://www.jameshakewill.com/Lap_Time_Simulation.pdf
 https://en.wikipedia.org/wiki/Menger_curvature
 https://scolton-www.s3.amazonaws.com/docs/racing_physics.pdf    
+https://github.com/TUMFTM/laptime-simulation/blob/master/laptimesim/input/vehicles/F1_Shanghai.ini
+

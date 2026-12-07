@@ -14,6 +14,26 @@ classdef Simulation
             obj.Track = track;
             obj.Vehicle = vehicle;
         end
+    
+        function [F, B, t] = runSimulation(obj)
+            [F, B] = obj.computeSpeedProfile();
+
+            T = obj.Track.MiniSectorLength ./ B;
+            t = sum(T);
+        end
+        
+    end
+
+    methods(Access = private)
+        function [F, B] = computeSpeedProfile(obj)
+            F = obj.computeSpeedProfileForwardPass(0);
+
+            startSpeed = F(end);
+
+            F = obj.computeSpeedProfileForwardPass(startSpeed);
+
+            B = obj.computeSpeedProfileBackwardPass(F);
+        end
 
         function S = getMaximumSpeedVector(obj)
             mu = obj.Vehicle.FrictionCoefficient;
@@ -33,7 +53,7 @@ classdef Simulation
 
             N0 = m * obj.g; % Fn = mg*cos(theta), theta being 0 in our case (no track inclination)
 
-            kappa = obj.Track.getCurvature;
+            kappa = obj.Track.Curvature;
 
             % V = nthroot(((mu*Fn) ^ 2) ./ ((m ./ (1 ./ kappa) .^ 2) + ( (1/2) * rho * A * Cd ) ^ 2), 4);
             % sometimes it returns imaginary numbers for very high speed
@@ -48,6 +68,45 @@ classdef Simulation
             S = Inf(size(kappa));
             gripLimited = den > 0;
             S(gripLimited) = sqrt(num ./ den(gripLimited));
+        end
+
+        function Sf = computeSpeedProfileForwardPass(obj, startSpeed)
+            Sf = zeros(1, obj.Track.NbSimulationPoints);
+            V = obj.getMaximumSpeedVector();
+            Sf(1) = min(startSpeed, V(1));
+            kappa = obj.Track.Curvature;
+
+            for n = 1:obj.Track.NbSimulationPoints-1
+                k = (kappa(n) + kappa(n+1)) / 2;
+                entryV = Sf(n);
+
+                a = obj.Vehicle.getAvailableAcceleration(entryV, k, obj.AirDensity, obj.g);
+                
+                d = obj.Track.MiniSectorLength(n);
+
+                exitV = min(sqrt(entryV^2 + 2 * a * d), V(n+1));
+
+                Sf(n+1) = exitV;
+            end
+        end
+
+        function Sb = computeSpeedProfileBackwardPass(obj, Sf)
+            Sb = Sf;
+            kappa = obj.Track.Curvature;
+            
+            for n = obj.Track.NbSimulationPoints-1:-1:1
+                k = (kappa(n) + kappa(n+1)) / 2;
+
+                Vexit = Sb(n+1);
+
+                decel = obj.Vehicle.getAvailableDeceleration(Vexit, k, obj.AirDensity, obj.g);
+
+                d = obj.Track.MiniSectorLength(n);
+
+                VaccEntry = min(sqrt(Vexit^2 + 2 * decel * d), Sf(n));
+
+                Sb(n) = VaccEntry;
+            end
         end
     end
 end
