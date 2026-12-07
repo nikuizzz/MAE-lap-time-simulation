@@ -14,7 +14,6 @@ classdef Track
         TrackFolder = "..\track_db\"
         TrackLineFolder = "tracks\"
         RacingLineFolder = "racelines\"
-
     end
 
     methods
@@ -75,7 +74,7 @@ classdef Track
  
             LeftLine = TrackLine(lX, lY);
             RightLine = TrackLine(rX, rY);
-            RacingLine = TrackLine(tX, tY);
+            RacingLine = TrackLine(tX, tY, 2);
             CenterLine = TrackLine(cX, cY);
         end
 
