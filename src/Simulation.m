@@ -1,8 +1,8 @@
 classdef Simulation
     properties
-        Track Track                      % Track         
+        Track Track                      % Track
         Vehicle PointMassVehicle         % Vehicle
-        AirDensity = 1.225               % rho: kg/m^3
+        AirDensity = 1.007               % rho: kg/m^3
     end
 
     properties (Constant)
@@ -14,7 +14,7 @@ classdef Simulation
             obj.Track = track;
             obj.Vehicle = vehicle;
         end
-    
+
         % Runs the simulation and returns the results of each pass
         % (top speed, forward, backward) and the lap time
         function [F, B, t, V] = getResults(obj)
@@ -84,7 +84,7 @@ classdef Simulation
                 entryV = Sf(n);
 
                 a = obj.Vehicle.getAvailableAcceleration(entryV, k, obj.AirDensity, obj.g);
-                
+
                 d = obj.Track.MiniSectorLength(n);
 
                 exitV = min(sqrt(entryV^2 + 2 * a * d), V(n+1));
@@ -96,7 +96,7 @@ classdef Simulation
         function Sb = computeSpeedProfileBackwardPass(obj, Sf)
             Sb = Sf;
             kappa = obj.Track.Curvature;
-            
+
             for n = obj.Track.NbSimulationPoints-1:-1:1
                 k = (kappa(n) + kappa(n+1)) / 2;
 

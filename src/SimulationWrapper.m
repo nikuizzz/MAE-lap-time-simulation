@@ -4,6 +4,10 @@ classdef SimulationWrapper
         SpeedCap = 400                       % km/h
     end
 
+    properties (Constant)
+        ValidationFolder = "..\data\validation\"
+    end
+
     methods
         function obj = SimulationWrapper(simulation)
             obj.Simulation = simulation;
@@ -59,8 +63,7 @@ classdef SimulationWrapper
             end
 
             if opts.compareWithF1Data
-                warning("SimulationWrapper:notImplemented", ...
-                    "The comparison with F1 data is not implemented yet.");
+                obj.compareWithFastF1Data(B, t);
             end
         end
     end
@@ -139,6 +142,48 @@ classdef SimulationWrapper
 
             hold off;
         end
+
+        % Compare simulation results with FastF1 data (subject to have
+        % loaded FastF1 telemetry into the validation folder as a .mat
+        % file)
+        function compareWithFastF1Data(obj, B, t)
+            file = fullfile(obj.ValidationFolder, obj.Simulation.Track.Name + ".mat");
+            FastF1 = load(file);
+
+            trackName = obj.Simulation.Track.Name;
+
+            d = linspace(0, sum(obj.Simulation.Track.MiniSectorLength), size(B, 2));
+            figure; hold on; grid on;
+
+            plot(FastF1.distance, FastF1.speed, "LineWidth", 1.5);    % FastF1 (real) speed curve
+            plot(d, B, "LineWidth", 1.5);                             % Simulation speed curve
+
+            xlim([0 d(end)]); ylim([0 obj.SpeedCap]);
+
+            realLapTime = Utils.formatLapTime(FastF1.lapTime);
+            simulationLapTime = Utils.formatLapTime(t);
+
+            % negative = simulation is faster
+            delta = t - FastF1.lapTime;
+
+            realLegendText = sprintf("Real (%s)", realLapTime);
+            simulationLegendText = sprintf("Simulation (%s)", simulationLapTime);
+
+            title(sprintf("Circuit: %s, simulation vs real speed (delta %+.3f s)", trackName, delta));
+            legend(realLegendText, simulationLegendText, "Location", "southeast");
+            xlabel("Distance along the lap (m)");
+            ylabel("Speed (km/h)");
+
+            hold off;
+
+            fprintf("---- Track: %s\n", trackName);
+            fprintf("     Simulation lap time:        %s\n", simulationLapTime);
+            fprintf("     Real lap time:              %s\n", realLapTime);
+            fprintf("     Delta (simulation - real):  %+.3f s\n", delta);
+            fprintf("     Speed range (real):         %.0f - %.0f km/h\n", min(FastF1.speed), max(FastF1.speed));
+            fprintf("     Speed range (simulation):   %.0f - %.0f km/h\n", min(B), max(B));
+            fprintf("\n");
+        end
     end
 
     methods(Static, Access = private)
@@ -156,14 +201,14 @@ classdef SimulationWrapper
             n = 256;
             stops  = linspace(0, 1, 9);
             colors = [0.050 0.030 0.528;
-                      0.274 0.012 0.623;
-                      0.452 0.003 0.660;
-                      0.614 0.093 0.618;
-                      0.746 0.220 0.519;
-                      0.851 0.349 0.416;
-                      0.934 0.484 0.318;
-                      0.985 0.636 0.221;
-                      0.989 0.810 0.145];
+                0.274 0.012 0.623;
+                0.452 0.003 0.660;
+                0.614 0.093 0.618;
+                0.746 0.220 0.519;
+                0.851 0.349 0.416;
+                0.934 0.484 0.318;
+                0.985 0.636 0.221;
+                0.989 0.810 0.145];
             cmap = interp1(stops, colors, linspace(0, 1, n));
         end
     end

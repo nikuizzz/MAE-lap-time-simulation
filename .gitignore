@@ -3,10 +3,13 @@
 
 NOTES.md
 
-
 # LaTeX
 *.fdb_latexmk
 *.fls
 *.log
 *.aux
 *.synctex.gz
+
+# python, fastf1
+__pycache__
+.f1cache

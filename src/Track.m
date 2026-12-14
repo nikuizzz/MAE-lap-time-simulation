@@ -11,7 +11,7 @@ classdef Track
     end
 
     properties (Constant)
-        TrackFolder = "..\track_db\"
+        TrackFolder = "..\data\track\"
         TrackLineFolder = "tracks\"
         RacingLineFolder = "racelines\"
     end
@@ -26,18 +26,18 @@ classdef Track
             obj.RightLine = RightLine;
             obj.RacingLine = RacingLine;
             obj.LengthM = CenterLine.LengthM;
-            obj.NbSimulationPoints = RacingLine.NbPoints; 
+            obj.NbSimulationPoints = RacingLine.NbPoints;
             obj.Curvature = obj.getCurvature();
             obj.MiniSectorLength = obj.getMiniSectorsLength();
         end
 
         function [cX, cY, lX, lY, rX, rY] = getTrackLines(obj)
-            cX = [obj.Simulation.track.RacingLine.X track.RacingLine.X(1)];
-            cY = [obj.Simulation.track.RacingLine.Y track.RacingLine.Y(1)];
-            lX = [obj.Simulation.track.LeftLine.X track.LeftLine.X(1)];
-            lY = [obj.Simulation.track.LeftLine.Y track.LeftLine.Y(1)];
-            rX = [obj.Simulation.track.RightLine.X track.RightLine.X(1)];
-            rY = [obj.Simulation.track.RightLine.Y track.RightLine.Y(1)];
+            cX = [obj.RacingLine.X track.RacingLine.X(1)];
+            cY = [obj.RacingLine.Y track.RacingLine.Y(1)];
+            lX = [obj.LeftLine.X track.LeftLine.X(1)];
+            lY = [obj.LeftLine.Y track.LeftLine.Y(1)];
+            rX = [obj.RightLine.X track.RightLine.X(1)];
+            rY = [obj.RightLine.Y track.RightLine.Y(1)];
         end
     end
 
@@ -79,7 +79,7 @@ classdef Track
             % Comment for later: when plotting, the first point of each
             % vector should be added to the end of that vector so that plot
             % draws a continuous line
- 
+
             LeftLine = TrackLine(lX, lY);
             RightLine = TrackLine(rX, rY);
             RacingLine = TrackLine(tX, tY, 2);
