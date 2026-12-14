@@ -15,13 +15,16 @@ classdef Simulation
             obj.Vehicle = vehicle;
         end
     
-        function [F, B, t] = runSimulation(obj)
+        % Runs the simulation and returns the results of each pass
+        % (top speed, forward, backward) and the lap time
+        function [F, B, t, V] = getResults(obj)
             [F, B] = obj.computeSpeedProfile();
 
             T = obj.Track.MiniSectorLength ./ B;
             t = sum(T);
+
+            V = obj.getMaximumSpeedVector();
         end
-        
     end
 
     methods(Access = private)

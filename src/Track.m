@@ -20,7 +20,7 @@ classdef Track
         function obj = Track(Name)
             obj.Name = Name;
 
-            [LeftLine, RightLine, RacingLine, CenterLine] = obj.getTrackLines();
+            [LeftLine, RightLine, RacingLine, CenterLine] = obj.getTrackLinesFromCsv();
 
             obj.LeftLine = LeftLine;
             obj.RightLine = RightLine;
@@ -31,10 +31,18 @@ classdef Track
             obj.MiniSectorLength = obj.getMiniSectorsLength();
         end
 
+        function [cX, cY, lX, lY, rX, rY] = getTrackLines(obj)
+            cX = [obj.Simulation.track.RacingLine.X track.RacingLine.X(1)];
+            cY = [obj.Simulation.track.RacingLine.Y track.RacingLine.Y(1)];
+            lX = [obj.Simulation.track.LeftLine.X track.LeftLine.X(1)];
+            lY = [obj.Simulation.track.LeftLine.Y track.LeftLine.Y(1)];
+            rX = [obj.Simulation.track.RightLine.X track.RightLine.X(1)];
+            rY = [obj.Simulation.track.RightLine.Y track.RightLine.Y(1)];
+        end
     end
 
     methods(Access = private)
-        function [LeftLine, RightLine, RacingLine, CenterLine] = getTrackLines(obj)
+        function [LeftLine, RightLine, RacingLine, CenterLine] = getTrackLinesFromCsv(obj)
             % TODO: add validation
 
             RacingLinePath = obj.TrackFolder + obj.RacingLineFolder + obj.Name + ".csv";
