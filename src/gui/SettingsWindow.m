@@ -58,6 +58,7 @@ classdef SettingsWindow < handle
                 obj.Figure, ...
                 [nbRows, nbColumns] ...
                 );
+            obj.Grid.ColumnWidth = {"1x", 160, 80};
             obj.Grid.RowHeight = repmat({"fit"}, 1, nbRows);
             obj.Grid.RowHeight{nbRows - 1} = "1x"; % align summary & close button to the bottom
 

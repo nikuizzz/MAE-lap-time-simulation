@@ -6,12 +6,24 @@ classdef LapSimulatorGUI < handle
     end
 
     properties (SetAccess = private)
+        % UI
         Figure                           % The window
         TrackTable                       % Content of TrackFile, one row per track
         TrackList                        % Drop-down list with the tracks
         TrackPressure                    % Default pressure of the selected track, hPa
         SimulationGrid                   % Contains one card per simulation
-        Simulations                      % Settings, one struct per simulation
+        Track                            % Selected track
+        PlotWithInclination              % Tick box to show the track in 3D
+
+        % Plots
+        TrackPlotAx                      % Axes for the track plot
+        CurvaturePlotAx                  % Axes for the curvature plot
+
+        % Run
+        Simulations                      % Simulation settings
+        SelectedSimulations              % (1, 2, 3) is true if the simulation is selected
+        RunButton
+        Results                          % Speed (m/s) and lap time (s)
     end
 
     methods
@@ -22,12 +34,17 @@ classdef LapSimulatorGUI < handle
 
             obj.drawUI();
 
+            obj.SelectedSimulations = [true];
             obj.Simulations = SimulationSettings.getDefault(obj.TrackPressure);
+
+            obj.loadTrack();
         end
 
-        % Custom setter that always triggers a redraw when a simulation changes
+        % Custom setter that always triggers a redraw when a simulation changes.
+        % The old results are removed, because they do not match the new settings.
         function set.Simulations(obj, simulations)
             obj.Simulations = simulations;
+            obj.Results = obj.createEmptyResults();
             obj.draw();
         end
     end
@@ -36,31 +53,100 @@ classdef LapSimulatorGUI < handle
     methods (Access = private)
         function drawUI(obj)
            obj.Figure = uifigure("Name", "F1 lap time simulation", ...
-                "Position", [100 100 1200 700]);
+                "Position", [100 100 1200 750]);
 
             % Inputs on the left (fixed width), results on the right
             mainGrid = uigridlayout(obj.Figure, [1 2]);
             mainGrid.ColumnWidth = {380, "1x"};
 
-            inputGrid = uigridlayout(mainGrid, [2 1]);
-            inputGrid.RowHeight = {"fit", "1x"};
+            % Track, simulation cards, Run button (always at the bottom)
+            inputGrid = uigridlayout(mainGrid, [3 1]);
+            inputGrid.RowHeight = {"fit", "1x", "fit"};
             inputGrid.Padding = [0 0 0 0];
 
-            uipanel(mainGrid, "Title", "Results");
+            obj.drawResultsPanel(uipanel(mainGrid, "Title", "Results"));
 
-            trackGrid = uigridlayout(uipanel(inputGrid, "Title", "Track"), [1 1]);
-            trackGrid.RowHeight = {"fit"};
+            trackGrid = uigridlayout(uipanel(inputGrid, "Title", "Track"), [2 1]);
+            trackGrid.RowHeight = {"fit", "fit"};
             obj.TrackList = uidropdown(trackGrid, "Items", obj.TrackTable.name, ...
                 "ValueChangedFcn", @(~, ~) obj.changeTrack());
+            obj.PlotWithInclination = uicheckbox(trackGrid, "Text", "Plot with inclination", ...
+                "ValueChangedFcn", @(~, ~) obj.drawTrack());
 
             obj.SimulationGrid = uigridlayout(inputGrid, [obj.MaxSimulations 1]);
             obj.SimulationGrid.RowHeight = repmat({"fit"}, 1, obj.MaxSimulations);
             obj.SimulationGrid.Padding = [0 0 0 0];
+
+            obj.RunButton = uibutton(inputGrid, "Text", "Run simulations", "FontWeight", "bold", ...
+                "ButtonPushedFcn", @(~, ~) obj.runSimulations());
+        end
+
+        % One tab per plot
+        function drawResultsPanel(obj, panel)
+            tabs = uitabgroup(uigridlayout(panel, [1 1]));
+
+            obj.TrackPlotAx = LapSimulatorGUI.createPlotTab(tabs, "Track");
+            obj.CurvaturePlotAx = LapSimulatorGUI.createPlotTab(tabs, "Curvature");
         end
     end
 
     % GUI logic methods
     methods (Access = private)
+        % Loads the selected track and plots it (no simulation needed here)
+        function loadTrack(obj)
+            dialog = obj.showProgress("Loading the track…");
+
+            obj.Track = Track(obj.TrackList.Value);
+            obj.drawTrack();
+
+            close(dialog);
+        end
+
+        function drawTrack(obj)
+            % Resettings plots
+            cla(obj.TrackPlotAx, "reset");
+            cla(obj.CurvaturePlotAx, "reset");
+
+            % Plotting
+            SimulationWrapper.plotTrack(obj.TrackPlotAx, obj.Track, obj.PlotWithInclination.Value);
+            SimulationWrapper.plotTrackCurvature(obj.CurvaturePlotAx, obj.Track, obj.PlotWithInclination.Value);
+        end
+
+        % Runs the selected simulations. The new results replace all the old ones.
+        function runSimulations(obj)
+            dialog = obj.showProgress("Running…");
+
+            try
+                results = obj.createEmptyResults();
+
+                for n = find(obj.SelectedSimulations)
+                    vehicle = SimulationSettings.createVehicle(obj.Simulations(n));
+                    weather = SimulationSettings.createWeather(obj.Simulations(n));
+                    [~, speed, lapTime] = Simulation(obj.Track, vehicle, weather).getResults();
+
+                    results(n).speed = speed;
+                    results(n).lapTime = lapTime;
+                end
+
+                obj.Results = results;
+                obj.draw();
+            catch exception
+                uialert(obj.Figure, exception.message, "Simulation failed");
+            end
+
+            close(dialog);
+        end
+
+        function results = createEmptyResults(obj)
+            results = repmat(struct("speed", [], "lapTime", []), 1, numel(obj.Simulations));
+        end
+
+        % Progress dialog 
+        function dialog = showProgress(obj, message)
+            dialog = uiprogressdlg(obj.Figure, "Message", message, "Indeterminate", "on");
+            drawnow;
+        end
+
         function changeTrack(obj)
             newPressure = obj.TrackTable.pressure_hPa(obj.TrackList.ValueIndex);
 
@@ -72,14 +158,21 @@ classdef LapSimulatorGUI < handle
             end
             
             obj.TrackPressure = newPressure;
+            obj.Results = obj.createEmptyResults();
             obj.draw();
+            obj.loadTrack();
         end
     end
 
     % Simulation card UI methods
     methods (Access = private)
         function draw(obj)
-            obj.drawSimulationGrid();
+            obj.drawSimulationGrid(); % draws simulation cards
+            obj.updateRunButton(); % enables / disabled the run button depending on whether there's any simulations selected
+        end
+
+        function updateRunButton(obj)
+            obj.RunButton.Enable = any(obj.SelectedSimulations);
         end
 
         % Draws all the cards again
@@ -95,8 +188,8 @@ classdef LapSimulatorGUI < handle
             s = obj.Simulations(n);
             nbSimulations = numel(obj.Simulations);
 
-            grid = uigridlayout(uipanel(obj.SimulationGrid), [4 3]);
-            grid.RowHeight = {"fit", "fit", "fit", "fit"};
+            grid = uigridlayout(uipanel(obj.SimulationGrid), [5 3]);
+            grid.RowHeight = {"fit", "fit", "fit", "fit", "fit"};
             grid.RowSpacing = 6;
 
             % Simulation name
@@ -107,6 +200,18 @@ classdef LapSimulatorGUI < handle
             % Delete button
             uibutton(grid, "Text", "Delete", "Enable", nbSimulations > 1, ...
                 "ButtonPushedFcn", @(~, ~) obj.deleteSimulation(n));
+
+            % Select box "include in run"
+            uicheckbox(grid, "Text", "Include in run", "Value", obj.SelectedSimulations(n), ...
+                "ValueChangedFcn", @(box, ~) obj.selectSimulation(n, box.Value));
+
+            % Lap time result
+            lapTimeText = "–";
+            if ~isempty(obj.Results(n).lapTime)
+                lapTimeText = Utils.formatLapTime(obj.Results(n).lapTime);
+            end
+            lapTimeLabel = uilabel(grid, "Text", "Lap time: " + lapTimeText, "FontWeight", "bold");
+            lapTimeLabel.Layout.Column = [2 3];
 
             % Car setup
             carSetupPreviewText = sprintf(...
@@ -184,18 +289,28 @@ classdef LapSimulatorGUI < handle
             end
         end
 
+        % Includes simulation n in the run, or leaves it out
+        function selectSimulation(obj, n, isSelected)
+            obj.SelectedSimulations(n) = isSelected;
+            obj.updateRunButton();
+        end
+
+        % Selected is changed first, because changing Simulations draws the cards
         function duplicateSimulation(obj, n)
             newSimulation = obj.Simulations(n);
+            obj.SelectedSimulations = [obj.SelectedSimulations(1:n), true, obj.SelectedSimulations(n+1:end)];
             obj.Simulations = [obj.Simulations(1:n), newSimulation, obj.Simulations(n+1:end)];
         end
 
         function deleteSimulation(obj, n)
+            obj.SelectedSimulations(n) = [];
             obj.Simulations(n) = [];
         end
 
         % Calls the export function of SimulationSettings with a file dialog
         function exportSimulation(obj, n)
             [file, folder] = uiputfile("*.mat", "Export simulation", obj.Simulations(n).name + ".mat");
+            figure(obj.Figure); % brings the main app back to front
             if ~isequal(file, 0)
                 SimulationSettings.exportToFile(obj.Simulations(n), fullfile(folder, file));
             end
@@ -215,6 +330,14 @@ classdef LapSimulatorGUI < handle
             catch exception
                 uialert(obj.Figure, exception.message, "Import failed, does this file contain a simulation?");
             end
+        end
+    end
+
+    methods (Static, Access = private)
+        function ax = createPlotTab(tabs, titleText)
+            grid = uigridlayout(uitab(tabs, "Title", titleText), [1 1]);
+            grid.Padding = [10 10 40 10];
+            ax = uiaxes(grid);
         end
     end
 

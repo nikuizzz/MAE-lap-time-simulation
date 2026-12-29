@@ -40,19 +40,18 @@ classdef SimulationWrapper
 
             lapTime = Utils.formatLapTime(t);
 
-            [rX, rY, rZ, blX, blY, brX, brY, cZ] = obj.Simulation.Track.getTrackLines();
+            [rX, rY, rZ] = obj.Simulation.Track.getTrackLines();
 
             if ~opts.plotWithInclination
                 rZ = rZ .* 0;
-                cZ = cZ .* 0;
             end
 
             if opts.showTrack
-                obj.plotTrack(rX, rY, rZ, blX, blY, brX, brY, cZ);
+                SimulationWrapper.plotTrack(axes(figure), obj.Simulation.Track, opts.plotWithInclination);
             end
 
             if opts.showCurvature
-                obj.plotTrackCurvature(rX, rY, rZ);
+                SimulationWrapper.plotTrackCurvature(axes(figure), obj.Simulation.Track, opts.plotWithInclination);
             end
 
             if opts.showMaximumSpeedPass
@@ -81,33 +80,48 @@ classdef SimulationWrapper
         end
     end
 
-    methods(Access = private)
+    % Static methods for plotting track and curvature, which don't need a simulation
+    methods(Static)
         % Plot the track lines
-        function plotTrack(obj, rX, rY, rZ, blX, blY, brX, brY, cZ)
-            track = obj.Simulation.Track;
-            figure; hold on; axis equal; axis off; grid off;
-            plot3(rX, rY, rZ, blX, blY, cZ, brX, brY, cZ);
-            title(sprintf("Circuit: %s, Length (m): %.0f", track.Name, track.LengthM));
-            legend("Racing line", "Left line", "Right line");
-            obj.plotWithInclination(rZ);
-            hold off;
+        function plotTrack(ax, track, withInclination)
+            [rX, rY, rZ, blX, blY, brX, brY, cZ] = track.getTrackLines();
+
+            if ~withInclination
+                rZ = rZ .* 0;
+                cZ = cZ .* 0;
+            end
+
+            hold(ax, "on"); axis(ax, "equal"); axis(ax, "off"); grid(ax, "off");
+            plot3(ax, rX, rY, rZ, blX, blY, cZ, brX, brY, cZ);
+            title(ax, sprintf("Circuit: %s, Length (m): %.0f", track.Name, track.LengthM));
+            legend(ax, "Racing line", "Left line", "Right line");
+            SimulationWrapper.plotWithInclination(ax, rZ);
+            hold(ax, "off");
         end
 
         % Plot the track curvature
-        function plotTrackCurvature(obj, rX, rY, rZ)
-            K = obj.Simulation.Track.Curvature;
+        function plotTrackCurvature(ax, track, withInclination)
+            [rX, rY, rZ] = track.getTrackLines();
+
+            if ~withInclination
+                rZ = rZ .* 0;
+            end
+
+            K = track.Curvature;
             K = [K K(1)];
 
-            figure; axis equal; axis off;
-            title(sprintf("Circuit: %s, Corner curvature", obj.Simulation.Track.Name));
-            patch([rX(:); NaN], [rY(:); NaN], [rZ(:); NaN], [K(:); NaN], ...
+            axis(ax, "equal"); axis(ax, "off");
+            title(ax, sprintf("Circuit: %s, Corner curvature", track.Name));
+            patch(ax, [rX(:); NaN], [rY(:); NaN], [rZ(:); NaN], [K(:); NaN], ...
                 'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 2);
-            colormap(SimulationWrapper.getCurvatureColorMap());
-            cb = colorbar;
+            colormap(ax, SimulationWrapper.getCurvatureColorMap());
+            cb = colorbar(ax);
             cb.Label.String = "Curvature (1/m)";
-            obj.plotWithInclination(rZ);
+            SimulationWrapper.plotWithInclination(ax, rZ);
         end
+    end
 
+    methods(Access = private)
         % Plot the speed of vector S against the track (works for max speed
         % pass, forward pass, backward pass).
         function plotSpeedPass(obj, rX, rY, rZ, S, titleText)
@@ -124,7 +138,7 @@ classdef SimulationWrapper
             end
             cb = colorbar;
             cb.Label.String = "Speed (km/h)";
-            obj.plotWithInclination(rZ);
+            SimulationWrapper.plotWithInclination(gca, rZ);
         end
 
         % Plot the headwind against the track, with arrows for the wind.
@@ -183,14 +197,6 @@ classdef SimulationWrapper
                 xlabel("Distance along the lap (m)");
                 ylabel("Wind speed (m/s)");
                 hold off;
-            end
-        end
-
-        function plotWithInclination(obj, rZ)
-            if any(rZ)
-                view(3);
-                daspect([1 1 1/obj.HeightScale]);
-                set(gca, 'Clipping', 'off');   % don't cut the track when zooming in
             end
         end
 
@@ -259,6 +265,13 @@ classdef SimulationWrapper
     end
 
     methods(Static, Access = private)
+        function plotWithInclination(ax, rZ)
+            if any(rZ)
+                view(ax, 3);
+                daspect(ax, [1 1 1/SimulationWrapper.HeightScale]);
+                set(ax, 'Clipping', 'off');   % don't cut the track when zooming in
+            end
+        end
 
         % Curvature color map
         function cmap = getCurvatureColorMap()
