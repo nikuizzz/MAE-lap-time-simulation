@@ -6,15 +6,17 @@ classdef Track
         RacingLine TrackLine
         LengthM double
         NbSimulationPoints double
-        Curvature (1, :) double % 1/m
-        MiniSectorLength (1, :) double % meters
-        Inclination (1, :) double % rad, positive = uphill
+        Curvature (1, :) double             % 1/m
+        MiniSectorLength (1, :) double     % meters
+        Inclination (1, :) double          % rad, positive = uphill
+        AirPressure double                 % standard pressure at the altitude of the track (hPa)
     end
 
     properties (Constant)
         TrackFolder = "..\data\track\"
         TrackLineFolder = "tracks\"
         RacingLineFolder = "racelines\"
+        AltitudeFile = "altitude.csv"
     end
 
     methods
@@ -31,6 +33,7 @@ classdef Track
             obj.Curvature = obj.getCurvature();
             obj.MiniSectorLength = obj.getMiniSectorsLength();
             obj.Inclination = obj.getInclination();
+            obj.AirPressure = obj.getAirPressureFromCsv();
         end
 
         function [rX, rY, rZ, blX, blY, brX, brY, cZ] = getTrackLines(obj)
@@ -86,6 +89,16 @@ classdef Track
             RightLine = TrackLine(brX, brY, 0, cZ);
             CenterLine = TrackLine(cX, cY, 0, cZ);
             RacingLine = TrackLine(rX, rY, 2, rZ);
+        end
+
+        % Returns the air pressure (hPa) of the track
+        function pressure = getAirPressureFromCsv(obj)
+            altitudeTable = readtable(obj.TrackFolder + obj.AltitudeFile, "TextType", "string");
+
+            row = altitudeTable.name == obj.Name;
+            assert(any(row), "No air pressure found for the track %s", obj.Name);
+
+            pressure = altitudeTable.pressure_hPa(row);
         end
 
         function D = getMiniSectorsLength(obj)

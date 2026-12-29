@@ -2,7 +2,7 @@ classdef Simulation
     properties
         Track Track                      % Track
         Vehicle PointMassVehicle         % Vehicle
-        AirDensity = 1.225               % rho: kg/m^3
+        Weather Weather                  % Weather
     end
 
     properties (Constant)
@@ -10,9 +10,10 @@ classdef Simulation
     end
 
     methods
-        function obj = Simulation(track, vehicle)
+        function obj = Simulation(track, vehicle, weather)
             obj.Track = track;
             obj.Vehicle = vehicle;
+            obj.Weather = weather;
         end
 
         % Runs the simulation and returns the results of each pass
@@ -40,7 +41,7 @@ classdef Simulation
 
         function S = getMaximumSpeedVector(obj)
             mu = obj.Vehicle.FrictionCoefficient;
-            rho = obj.AirDensity;
+            rho = obj.Weather.AirDensity;
             m = obj.Vehicle.TotalMass;
 
             A_b = obj.Vehicle.Body.Area;
@@ -86,7 +87,7 @@ classdef Simulation
                 k = (kappa(n) + kappa(n+1)) / 2;
                 entryV = Sf(n);
 
-                a = obj.Vehicle.getAvailableAcceleration(entryV, k, obj.AirDensity, obj.g, theta(n));
+                a = obj.Vehicle.getAvailableAcceleration(entryV, k, obj.Weather.AirDensity, obj.g, theta(n));
 
                 d = obj.Track.MiniSectorLength(n);
 
@@ -106,7 +107,7 @@ classdef Simulation
 
                 Vexit = Sb(n+1);
 
-                decel = obj.Vehicle.getAvailableDeceleration(Vexit, k, obj.AirDensity, obj.g, theta(n));
+                decel = obj.Vehicle.getAvailableDeceleration(Vexit, k, obj.Weather.AirDensity, obj.g, theta(n));
 
                 d = obj.Track.MiniSectorLength(n);
 

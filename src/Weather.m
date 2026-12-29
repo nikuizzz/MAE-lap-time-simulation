@@ -1,12 +1,10 @@
-% Weather conditions during the lap. They do not change with time.
-%
-% The formulas for the air density and the water vapour pressure come from
-% https://en.wikipedia.org/wiki/Density_of_air (section "Humid air")
+% Weather conditions during the lap, assumed constant during simulation.
 classdef Weather
-    properties
+    properties (SetAccess = private)
         Temperature double;              % °C
         Pressure double;                 % hPa, taking in count the track altitude
         Humidity double;                 % humidity, in %
+        AirDensity double;               % rho: kg/m^3
     end
 
     properties (Constant)
@@ -28,8 +26,11 @@ classdef Weather
             obj.Temperature = temperature;
             obj.Pressure = pressure;
             obj.Humidity = humidity;
+            obj.AirDensity = obj.getAirDensity();
         end
+    end
 
+    methods (Access = private)
         % Air density (kg/m^3) formula
         function rho = getAirDensity(obj)
             T_kelvin = obj.Temperature + 273.15;
@@ -42,9 +43,7 @@ classdef Weather
 
             rho = pd_Pa / (obj.R_DRY_AIR * T_kelvin) + pv_Pa / (obj.R_WATER_VAPOUR * T_kelvin);
         end
-    end
 
-    methods (Access = private)
         % Tetens' equation (temperature in °C, result in hPa)
         function pv = getVapourPressure(obj)
             phi = obj.Humidity / 100;  % relative humidity

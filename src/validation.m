@@ -9,7 +9,8 @@ for trackName = trackList
 
     compare = true;
 
-    simulation = SimulationWrapper(Simulation(track, vehicle));
+    weather = Weather(15, track.AirPressure);          % temperature (°C), air pressure (hPa), dry air
+    simulation = SimulationWrapper(Simulation(track, vehicle, weather));
 
     t = simulation.run(compareWithF1Data=compare);
     lapTime = Utils.formatLapTime(t);
