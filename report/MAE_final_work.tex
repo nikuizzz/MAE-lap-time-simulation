@@ -10,13 +10,26 @@
 \usepackage{graphicx}
 \usepackage{subcaption}
 \usepackage{url}
-\usepackage{placeins}
+\usepackage[section]{placeins}   % figures never float past the start of the next section
+\usepackage{booktabs}
+\usepackage{listings}
 \usepackage[margin=2.3cm]{geometry}
+
+% MATLAB code excerpts
+\lstset{language=Matlab, basicstyle=\ttfamily\small, columns=fullflexible,
+        keepspaces=true, frame=single, breaklines=true, xleftmargin=1em, xrightmargin=1em,
+        aboveskip=0.6em, belowskip=0.6em}
 
 % Text still to be filled in before uploading
 \newcommand{\todo}[1]{\textcolor{red}{[#1]}}
 
 \graphicspath{{images/}}
+
+% Let figures share a page with text instead of getting a page of their own
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
 
 \parindent0pt
 \parskip0.5em
@@ -33,69 +46,278 @@
 Optimising Vehicle Setup for a Given Track and Weather}
 \end{center}
 
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+In Formula~1, the performance of a car on a given track does not only depend on its driver, but
+also on its setup (aerodynamics, engine, tyres) and on the weather conditions. As the teams cannot
+test every possible setup on the actual track, they rely on lap time simulations to predict how a
+change of setup would affect the lap time before the car ever drives on the circuit.
+
+The goal of this project is to build such a lap time simulation in MATLAB. In order to do that, we
+will be modelling an F1 car, mapping the circuits from a racetrack database and computing the speed
+of the car at every point of the track. Once the simulation is working, we will be able to compare
+different car setups on the same track and in the same weather conditions, and see which one gives
+the shortest lap time.
+
+As for now, the report is organised as follows. Section~\ref{sec:theory} explains the physical
+principles and formulas behind our simulation, as well as its current limitations.
+Section~\ref{sec:track} describes how we obtain the race line and its curvature from the racetrack
+database. Section~\ref{sec:vmax} computes the speed profile of the car around the track and, finally,
+Section~\ref{sec:results} compares our simulated lap times and speed curves with the actual 2018 F1
+data.
+
 \section{Theoretical background}
 \label{sec:theory}
 
-\section{Car setup}
-\label{sec:car}
+\subsection{Principles of lap time simulation}
 
-% F1 car parameters, from the TUMFTM laptime-simulation F1 model (F1_Shanghai.ini):
-% https://github.com/TUMFTM/laptime-simulation/blob/master/laptimesim/input/vehicles/F1_Shanghai.ini
-% The source only gives the products C*A, so each surface uses a 1 m^2 reference
-% area and its coefficients are the C*A values. Negative lift = downforce.
-%   - total drag area c_w_a = 1.56 m^2 (put on the body, no split given)
-%   - downforce areas c_z_a_f = 2.20 m^2 (front), c_z_a_r = 2.68 m^2 (rear)
-%   - mass 733 kg incl. driver, no fuel
-%   - tyres: mu_y 1.85 (front) / 2.15 (rear) at 3000 N, decreasing with load
-%     -> 1.8 used as a single point-mass value (assumption)
-%   - power (not used yet): 575 kW engine + 120 kW electric motor
+To better understand the following physical principles and formulas, we have to first define what a
+lap time simulation is. Its main goal is to compute the shortest amount of time a given car can take
+to drive around a given track. In order to do that, the car always has to be on the edge of its
+physical limits (grip, acceleration, braking) without ever exceeding them.
 
-\section{Track coordinates and race line}
+Simulating a lap becomes a matter of knowing how fast the car can drive through each portion of the
+track, and then computing the total travel time:
+\begin{equation}
+T \approx \sum_i \frac{\Delta s_i}{v_i} ,
+\label{eq:laptime}
+\end{equation}
+with $\Delta s_i$ the length of mini-sector $i$ and $v_i$ the speed of the car on that
+mini-sector, given by the speed profile (Section~\ref{sec:speed-profile}).
+
+\subsection{Vehicle model}
+
+The vehicle is modelled as a point mass that is subject to its engine power $P$ (assumed constant), a drivetrain
+efficiency $\eta$, a mass $m$, a friction coefficient $\mu$ (tyre grip limit, currently assumed
+constant), a drag coefficient $C_d$ and a lift coefficient $C_l$ (negative lift is downforce, so $C_l < 0$),
+both defined with respect to a reference area $A$, the air density $\rho$ and the gravitational
+acceleration $g = 9.81~\text{m/s}^2$. Since the aerodynamic forces only depend on the products
+$C_dA$ and $C_lA$, these products are the values given below.
+
+\begin{table}[htb]
+\centering
+\begin{tabular}{@{}llr@{}}
+\toprule
+Parameter & Symbol & Value \\
+\midrule
+Mass (with driver, without fuel) & $m$ & 733 kg \\
+Engine power & $P$ & 575 kW + 120 kW (electric) $=$ 695 kW \\
+Drivetrain efficiency & $\eta$ & 0.96 \\
+Friction coefficient & $\mu$ & 1.8 \\
+Drag coefficient $\times$ reference area & $C_dA$ & 1.56 m$^2$ \\
+Lift coefficient $\times$ reference area & $C_lA$ & $-4.88$ m$^2$ \\
+Air density & $\rho$ & 1.225 kg/m$^3$ \\
+Gravitational acceleration & $g$ & 9.81 m/s$^2$ \\
+\bottomrule
+\end{tabular}
+\caption{Base values of the vehicle model.}
+\label{tab:car}
+\end{table}
+
+The values in Table~\ref{tab:car} are assumed / taken from the TUMFTM lap time simulation
+F1 model~\cite{tumftm_laptime}, which describes an F1 car from around 2017--2018.
+
+\subsection{Maximum mini-sector speed}
+\label{sec:vmax-speed}
+
+Since the car is a point mass (one grip coefficient for the whole car, no load transfer), the maximum
+speed at which a mini-sector of radius $r$ can be taken without aerodynamics is reached when the
+cornering force needed equals the grip available:
+\begin{equation}
+\frac{m v^2}{r} = \mu\, m g
+\quad\Longrightarrow\quad
+v_{\max} = \sqrt{\mu\, g\, r}.
+\label{eq:vmax-noaero}
+\end{equation}
+
+When taking into account the aerodynamics (downforce), the normal load $N = m g$ becomes
+$N = m g - F_L$ where $F_L = \tfrac12 \rho\, C_lA\, v^2$ is the lift force (negative for downforce,
+so subtracting it adds the downforce to the weight). This gives us the following equation:
+\begin{equation}
+\frac{m v^2}{r} = \mu \left( m g - \tfrac12 \rho\, C_lA\, v^2 \right).
+\label{eq:vmax-downforce}
+\end{equation}
+While cornering, the tyres must also overcome the drag $F_D = \tfrac12 \rho\, C_dA\, v^2$:
+\begin{equation}
+\sqrt{\left(\frac{m v^2}{r}\right)^2 + \left(\tfrac12 \rho\, C_dA\, v^2\right)^2}
+= \mu \left( m g - \tfrac12 \rho\, C_lA\, v^2 \right),
+\label{eq:vmax-balance}
+\end{equation}
+which, solved for $v$, gives the maximum mini-sector speed:
+\begin{equation}
+v_{\max}^2 = \frac{\mu\, m g}{\sqrt{\left(m/r\right)^2 + \left(\tfrac12 \rho\, C_dA\right)^2} + \tfrac12 \mu\, \rho\, C_lA} .
+\label{eq:vmax}
+\end{equation}
+These equations are adapted from Hakewill~\cite{hakewill}.
+
+The higher the radius of the corner, the more speed the car can carry through the corner. For
+straights, the radius is infinite ($1/r = 0$) and, with the downforce of our car, the denominator
+of Equation~\ref{eq:vmax} becomes negative, which results in $v = \infty$, as $v$ is not yet capped
+by any top speed, nor does it follow the car's actual ability to accelerate / decelerate.
+
+\subsection{Speed profile}
+\label{sec:speed-profile}
+
+The next step is obtaining the speed profile of the car, i.e.\ the actual speed of the car while
+driving around the track, taking into account its ability to accelerate and decelerate. To obtain
+it, we will have to do a forward and a backward pass:
+\begin{equation}
+v_{i+1} \le \sqrt{v_i^2 + 2 a_i\, \Delta s_i},
+\label{eq:forward}
+\end{equation}
+\begin{equation}
+v_i \le \sqrt{v_{i+1}^2 + 2 d_i\, \Delta s_i}.
+\label{eq:backward}
+\end{equation}
+
+The forward pass (Equation~\ref{eq:forward}) gives us the speed $v_{i+1}$ at the exit of a
+mini-sector given its length, the current entry speed $v_i$ and the
+available acceleration $a_i$, always capped to the maximum mini-sector speed from
+Section~\ref{sec:vmax-speed} (Equation~\ref{eq:vmax}).
+
+The backward pass (Equation~\ref{eq:backward}) corrects the speeds obtained by the forward pass by
+adjusting the entry speed $v_i$ of a mini-sector so that the car would have had the time to
+decelerate to the known exit speed $v_{i+1}$, based on its ability to decelerate $d_i$ during that
+mini-sector.
+
+\subsection{Acceleration}
+\label{sec:acceleration}
+
+A car's acceleration is limited by its engine (the engine delivers its maximum power), its tyres (no
+more grip to give) and the drag force.
+
+For simplicity we assume that our engine delivers a constant power at any speed (power and torque
+curves will be added in the final version). The force available at the wheels can therefore be
+modelled as
+\begin{equation}
+F = \frac{\eta\, P}{v}.
+\label{eq:engine-force}
+\end{equation}
+
+The grip that remains for accelerating follows from the friction circle: the force used for
+cornering, $F_y$, and the force along the track (accelerating / decelerating), $F_x$, are perpendicular, and their combination
+cannot exceed the total available grip force $F_{\text{total}}$, i.e.\
+$\sqrt{F_x^2 + F_y^2} \le F_{\text{total}}$. With
+\begin{equation}
+F_y = m\, v^2\, |\kappa|, \qquad
+F_{\text{total}} = \mu \left( m g - \tfrac12 \rho\, C_lA\, v^2 \right),
+\label{eq:grip-forces}
+\end{equation}
+the grip left along the track is
+\begin{equation}
+F_{\text{grip}} = \sqrt{\max\!\left(0,\ F_{\text{total}}^2 - F_y^2\right)},
+\label{eq:grip-left}
+\end{equation}
+with $\kappa$ the curvature of the mini-sector.
+
+Considering $a = F/m$ and the drag force $F_D = \tfrac12 \rho\, C_dA\, v^2$, our final equation for
+the available acceleration is:
+\begin{equation}
+a = \frac{\min\!\left(F,\ F_{\text{grip}}\right) - F_D}{m} .
+\label{eq:acceleration}
+\end{equation}
+
+\subsection{Deceleration}
+\label{sec:deceleration}
+
+A car's deceleration is limited by the braking force of its brakes and the remaining grip of the
+tyres. Compared to the acceleration, here drag helps us to decelerate.
+
+For simplicity we assume that the brakes are never the limiting factor and can always lock up the wheels. The available
+braking force is therefore only limited by the available grip $F_{\text{grip}}$
+(Equation~\ref{eq:grip-left}).
+
+The total decelerative force becomes
+\begin{equation}
+F_{\text{dec}} = F_{\text{grip}} + F_D
+\label{eq:decel-force}
+\end{equation}
+and the available deceleration is
+\begin{equation}
+d = \frac{F_{\text{dec}}}{m} .
+\label{eq:deceleration}
+\end{equation}
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+As for now, we are assuming the following limitations:
+
+\begin{itemize}
+\item The engine power is constant and has no power / torque curve yet (no gears, no gear shifts).
+\item The normal load is only subject to the weight and the downforce. In reality, it also changes
+      with the slope of the track. In a bicycle model (or more advanced ones), it is redistributed between
+      the tyres by load transfer when braking, accelerating and cornering.
+\item The friction coefficient $\mu$ is constant. In reality, it decreases when the load on a tyre
+      increases. Tyre temperature, tyre wear and the track surface also modify it, but they will not be modelled in this project.
+\item The car is rear-wheel drive, but the point-mass model lets all four tyres transmit the
+      engine force, which overestimates the acceleration out of slow corners.
+\item The track is flat (no elevation, no banking), the air density is constant, there is no wind
+      and no rolling resistance.
+\end{itemize}
+
+\section{Track processing}
 \label{sec:track}
 
-The TUMFTM racetrack database GitHub repository~\cite{tumftm_tracks} provides us with the
-necessary mapping information about several circuit coordinates. For each circuit it includes two
-CSV files, one being the one representing the actual race line, optimized with the minimum
-curvature method. It only contains $X$ and $Y$ coordinates. And the second file, the track file,
-gives us the center line of the track plus the widths on the left and on the right. With this
-information we can easily plot each circuit that is present in the racetrack database, and we will
-be later using it, especially the race line, for all of our lap time simulations, supposing that
-the ideal race line is the one taken by the virtual driver.
+\subsection{Track mapping}
+\label{sec:track-mapping}
 
-\begin{figure}[htb]
+We are using the TUMFTM racetrack database~\cite{tumftm_tracks} to obtain the necessary mapping
+information about several circuit coordinates. For each circuit it includes two CSV files, one storing the
+actual race line with $X$ and $Y$ coordinates. The second file, the track
+file, gives us the centre line of the track plus the widths on the left and on the right.
+
+With this information we can easily plot each circuit that is present in the racetrack database.
+We will be using the Barcelona-Catalunya track for our project (Figure~\ref{fig:track}).
+
+All of the simulations will be using the racing line as the trajectory. Originally, the $XY$ points
+coming from the database are spaced about 5~m apart. We are going to use interpolation to reduce
+this distance, hence reducing the error coming from assuming that the speed / acceleration /
+deceleration of our car is constant through a mini-sector (Sections~\ref{sec:vmax-speed},
+\ref{sec:acceleration} and~\ref{sec:deceleration}).
+
+\begin{figure}[!htb]
 \centering
-\includegraphics[width=0.75\textwidth]{plot_track.png}
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_track.png}
+\caption{Whole circuit.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_track_zoomed.png}
+\caption{Zoom on a corner.}
+\end{subfigure}
 \caption{Catalunya circuit plotted from the TUMFTM racetrack database: race line and left and right
 track borders.}
 \label{fig:track}
 \end{figure}
 
-We will be using the Barcelona-Catalunya track for our project (Figure~\ref{fig:track}).
-
-\section{Track curvature}
+\subsection{Track curvature}
 \label{sec:curvature}
 
-In order to calculate $v_{\max}$ (see Section~\ref{sec:theory}), we have to compute the curvature
-of the track at any given sector that will be used instead of the radius in the formula. In order
-to do that we will be using the Menger curvature formula~\cite{menger,hakewill} that allows us to
-compute the curvature of a given section of the track using three points. We'll be calculating the
-curvature for every minisector of the track, a minisector being the line between two points of the
-track mapping done in the previous section, which are spaced on average by 5 meters. Thus, the
-points that we will be using are $A$, $B$ and $C$, $A$ being the start of the previous minisector,
-$B$ being the start of the current minisector and $C$ being the start of the next minisector. Using
-the Menger curvature formula, we can obtain a vector that gives us the curvature for each
-minisector. And we can plot it against the track map to evaluate the curvature of the track and to
-visualize it (Figure~\ref{fig:curvature}).
+In order to calculate $v_{\max}$ (Equation~\ref{eq:vmax}), we have to compute the curvature
+$\kappa = 1/r$ of each mini-sector $i$. We will be using the Menger curvature
+formula~\cite{menger,hakewill} that allows us to compute the curvature out of three $XY$ points. 
+We noted them $A$, $B$ and $C$, 
+$A$ being the start of the previous mini-sector,
+$B$ being the end of the previous mini-sector / start of the current mini-sector and 
+$C$ being the end of the current mini-sector / start of the next mini-sector.
 
-\begin{figure}[htb]
+Figure~\ref{fig:curvature} shows the curvature obtained from the Menger curvature formula applied to
+all of the mini-sectors of Barcelona-Catalunya.
+
+\begin{figure}[!htb]
 \centering
-\begin{subfigure}{0.49\textwidth}
+\begin{subfigure}[b]{0.48\textwidth}
 \centering
 \includegraphics[width=\textwidth]{plot_corner_curvature.png}
 \caption{Whole circuit.}
 \end{subfigure}
 \hfill
-\begin{subfigure}{0.49\textwidth}
+\begin{subfigure}[b]{0.48\textwidth}
 \centering
 \includegraphics[width=\textwidth]{plot_corner_curvature_zoomed.png}
 \caption{Zoom on a corner.}
@@ -104,28 +326,243 @@ visualize it (Figure~\ref{fig:curvature}).
 \label{fig:curvature}
 \end{figure}
 
-\section{Theoretical maximum speed}
+\section{Speed profile}
 \label{sec:vmax}
 
+\subsection{Maximum speed}
+\label{sec:max-speed}
+
 Now that we have the race line and we have calculated the track curvature at any point of the
-track, we can apply the formula \todo{reference to the $v_{\max}$ equation} to compute the
-theoretical maximum speed at each point of our circuit.
+track, we can apply Equation~\ref{eq:vmax} to compute the theoretical maximum speed at each point
+of our circuit.
 
-The values that we are getting from this formula are not capped by any maximum speed limit. Neither
-are they following a speed profile that has actual acceleration and deceleration limits. Thus the
-values that we are getting are way faster than the actual car would go with a speed profile
-defined. And this will be the main focus of the next sections.
+As we have previously explained in the theoretical background, the values of speed obtained on straights are infinitely high as they
+are not capped by a maximum speed or influenced by the car's ability to accelerate and brake. Thus, the values that we see in Figure~\ref{fig:vmax}
+are jumping from actual maximum speed values (red, pink, purple) to infinitely high (yellow). This will be fixed by the forward pass.
 
-\begin{figure}[htb]
+\begin{figure}[!htb]
 \centering
-\includegraphics[width=0.75\textwidth]{plot_max_speed.png}
-\caption{Theoretical maximum cornering speed on the Catalunya circuit. Points where the speed is
-not limited by grip, or where the limit is above 350~km/h, are shown in yellow (display limit
-only).}
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_max_speed.png}
+\caption{Whole circuit.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_max_speed_zoomed.png}
+\caption{Zoom on a corner.}
+\end{subfigure}
+\caption{Theoretical maximum cornering speed on the Catalunya circuit, with a display cap at 400~km/h.}
 \label{fig:vmax}
 \end{figure}
 
+\subsection{Forward pass}
+\label{sec:forward-pass}
+
+The forward pass (Equation~\ref{eq:forward}) goes through the mini-sectors in the driving order: the
+car accelerates as much as possible for each mini-sector while being capped by the maximum mini-sector speed computed in Section~\ref{sec:max-speed} (Equation~\ref{eq:vmax}). 
+As the backward pass has not yet modelled the car's ability to decelerate, the speeds drop abruptly when the car reaches a corner.
+
+The lap is simulated twice: the first lap starts from rest ($v_0 = 0$~km/h),
+and the second lap (the flying lap, shown in Figure~\ref{fig:forward}) starts at the speed reached at the end of the first one.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_forward_pass.png}
+\caption{Whole circuit.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_forward_pass_zoomed.png}
+\caption{Zoom on a corner.}
+\end{subfigure}
+\caption{Speed after the forward pass on the Catalunya circuit (flying lap).}
+\label{fig:forward}
+\end{figure}
+
+\subsection{Backward pass}
+\label{sec:backward-pass}
+
+The backward pass (Equation~\ref{eq:backward}) goes through the mini-sectors in reverse order and
+lowers the speeds of the forward pass, so that the car can brake in time for each corner. We see the braking
+zones appear before every corner (Figure~\ref{fig:backward}). The result of the backward pass is
+the final speed profile of the car.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_backward_pass.png}
+\caption{Whole circuit.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_backward_pass_zoomed.png}
+\caption{Zoom on a corner.}
+\end{subfigure}
+\caption{Speed after the backward pass (final speed profile) on the Catalunya circuit.}
+\label{fig:backward}
+\end{figure}
+
+Figure~\ref{fig:speed-profile} shows the three steps against the distance along the lap: the
+maximum cornering speed (grip limit), the forward pass (grip limit, acceleration limit), which follows it in the
+corners and accelerates on the straights, and the backward pass (grip limit,  acceleration limit, braking limit), 
+which adds the braking zones before each corner.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.8\textwidth]{plot_speed_profile.png}
+\caption{Speed profile of every pass for a flying lap around Catalunya.}
+\label{fig:speed-profile}
+\end{figure}
+
 \FloatBarrier
+
+\section{Results}
+\label{sec:results}
+
+We are going to compare the values obtained by our simulations with the actual F1 data coming from FastF1 for the same regulations (2017--2018).
+
+We will first compare the lap times and then compare the speed curves.
+
+\subsection{Validation data}
+
+The reference data that we compare our simulation against is the fastest lap of the 2018 qualifying session, for each circuit.
+It is exported into .mat files with a Python script using FastF1~\cite{fastf1} telemetry.
+All six laps were driven on dry tyres, so we suppose that the track was dry. The simulation car setup will not be changed as we do not have
+the information about the actual setups that F1 teams run during the qualifying (some circuits may use a downforce setup, others may prioritise speed).
+This will have an effect on the comparison results and, hopefully, will be resolved in the final version of the project.
+
+\subsection{Lap times}
+
+\begin{table}[!htb]
+\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Circuit & Real (2018 Q) & Simulated & Difference & Difference (\%) \\
+\midrule
+Catalunya         & 1:16.173 & 1:15.667 & $-0.506$ s & $-0.7$ \\
+Monza             & 1:19.119 & 1:20.429 & $+1.310$ s & $+1.7$ \\
+Spa-Francorchamps & 1:41.501 & 1:41.452 & $-0.049$ s & $-0.05$ \\
+Silverstone       & 1:25.892 & 1:24.669 & $-1.223$ s & $-1.4$ \\
+Suzuka            & 1:27.760 & 1:25.147 & $-2.613$ s & $-3.0$ \\
+Shanghai          & 1:31.095 & 1:28.148 & $-2.947$ s & $-3.2$ \\
+\bottomrule
+\end{tabular}
+\caption{Comparison of real (fastest 2018 qualifying lap) and simulated lap times. Difference =
+simulated $-$ real: a negative value means that the simulated car is faster.}
+\label{tab:laptimes}
+\end{table}
+
+Here we see that our simulation results always fall within 3 seconds of the actual lap times. In most of the cases, the simulations tend to produce faster lap times. This optimism is partly due to the limitations that were discussed in Section~\ref{sec:limitations}. On some tracks (Monza), the simulation is slower than the real car. This can be explained by the fact that teams usually run low-drag setups on Monza (to maximise top speed), while our simulation kept the same values for every track.
+
+
+\subsection{Speed curves}
+
+These limitations can also be observed on the speed curves in Figure~\ref{fig:validation}. 
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_catalunya.png}
+\caption{Catalunya.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_monza.png}
+\caption{Monza.}
+\end{subfigure}
+
+\medskip
+
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_spa.png}
+\caption{Spa-Francorchamps.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_silverstone.png}
+\caption{Silverstone.}
+\end{subfigure}
+
+\medskip
+
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_suzuka.png}
+\caption{Suzuka.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_shanghai.png}
+\caption{Shanghai.}
+\end{subfigure}
+\caption{Simulated speed profile (backward pass) against the real speed of the fastest 2018 qualifying
+lap, as a function of the distance along the lap.}
+\label{fig:validation}
+\end{figure}
+
+While real curves tend to be more abrupt and have small speed changes across the lap, ours tend to be way smoother and with no actual gear shifts or driver corrections, as our engine
+delivers a constant power and the car always stays exactly on its physical limits.
+
+The top speed of the simulated car never exceeds 320~km/h, while real cars go up to about 350~km/h on some tracks.
+
+Out of slow corners, our car tends to accelerate faster than the real cars mainly due to the point-mass model, which lets all four tyres transmit the engine force with a constant
+$\mu = 1.8$ (Section~\ref{sec:limitations}). At low speed, the engine force is higher than the available grip, so the
+acceleration is only limited by the grip of the four tyres (Equation~\ref{eq:acceleration}), while a real F1 car can only
+use its two rear tyres.
+
+On the one hand, we have corners where the simulation brakes later and harder. This may be due to the constant $\mu$
+and the assumption that the brakes are never the limiting factor (Section~\ref{sec:deceleration}). On the other hand,
+in some corners (on Catalunya for example), the simulated car is slower than the real one. This may be due to the
+difference of race lines (our ``optimal'' line and the actual driver's line).
+
+The difference of race lines also introduces some drift on the speed curves, as the distances travelled are not
+always the same (particularly noticeable at the end of Shanghai).
+
+These differences partly compensate each other: the simulated car loses time in the corners and on the
+long straights, but gains it under acceleration and braking, which explains why the total lap times
+are close to the real ones even though the speed curves are not identical.
+
+\FloatBarrier
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+At this point, the simulation is working end to end for a point-mass vehicle model. As we saw in the
+previous section, our predictions fall within 3 seconds of the actual lap times of F1 cars, and are
+faster than the real lap times on most of the circuits.
+
+For the final delivery, one part that we will be focusing on will be the improvement of the simulation model
+with a load-dependent friction coefficient $\mu$, engine power and torque curves and, subject to
+having enough time, a proper bicycle model with load transfer and weight distribution.
+
+Another focus will be integrating the meteorological conditions (air density based on the
+track's weather and altitude, wind speed, rain) into the simulation. This part might involve
+completely switching to FastF1 for the racing lines instead of the TUMFTM database, as it would allow
+us to run the simulations in the exact same conditions (e.g.\ weather) as the data we are validating
+our model against. This will also allow us to have some supplementary data such as the elevation of
+each $XY$ position, which will further increase the accuracy of our model.
+
+The final step will be building a GUI from which the car setup, the track and the weather can be
+defined before running the simulations. We are expecting to have a feature that would allow us to
+simulate two different car setups in the same conditions (track, weather) and then compare the
+results (speed curves, lap time) as the actual real-world application of what we would have
+developed.
+
+\FloatBarrier
+
+\clearpage
 
 \begin{thebibliography}{9}
 
@@ -140,6 +577,15 @@ TUM Institute of Automotive Technology (TUMFTM), \emph{Racetrack database}, GitH
 \bibitem{hakewill}
 J.~Hakewill, \emph{Lap Time Simulation}.
 \url{http://www.jameshakewill.com/Lap_Time_Simulation.pdf}
+
+\bibitem{tumftm_laptime}
+TUM Institute of Automotive Technology (TUMFTM), \emph{laptime-simulation}, GitHub repository,
+F1 vehicle parameter file \texttt{F1\_Shanghai.ini}.
+\url{https://github.com/TUMFTM/laptime-simulation/blob/master/laptimesim/input/vehicles/F1_Shanghai.ini}
+
+\bibitem{fastf1}
+\emph{FastF1}, Python library for Formula~1 timing and telemetry data, GitHub repository.
+\url{https://github.com/theOehrly/Fast-F1}
 
 \end{thebibliography}
 

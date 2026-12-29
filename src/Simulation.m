@@ -2,7 +2,7 @@ classdef Simulation
     properties
         Track Track                      % Track
         Vehicle PointMassVehicle         % Vehicle
-        AirDensity = 1.007               % rho: kg/m^3
+        AirDensity = 1.225               % rho: kg/m^3
     end
 
     properties (Constant)
