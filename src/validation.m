@@ -1,4 +1,5 @@
 clear; clc; close all;
+addpath("model", "utils");
 
 vehicle = buildSimulationVehicle(733, 695e3, 1.8);     % mass (kg), power (W), tyre friction (-)
 
