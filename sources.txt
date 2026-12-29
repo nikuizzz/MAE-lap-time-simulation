@@ -26,3 +26,20 @@ https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficien
 Reference area of an F1 car: teams often use 1.5 m^2 (frontal area just under 1.5 m^2), some use 1 m^2
 P. Symonds, "The numbers that reveal F1's aerodynamic efficiency improvements", Autosport, 20 September 2023
 https://www.autosport.com/f1/news/the-numbers-that-reveal-f1s-aerodynamic-efficiency-improvements/10520755/
+
+Air density of humid air, vapour pressure (Tetens) and pressure at altitude
+Wikipedia, "Density of air", sections "Humid air" and "Troposphere"
+https://en.wikipedia.org/wiki/Density_of_air
+
+Wind components from wind speed and direction: u = -W sin(direction), v = -W cos(direction)
+NCAR/UCAR Earth Observing Laboratory, "Wind Direction Quick Reference"
+https://www.eol.ucar.edu/content/wind-direction-quick-reference
+
+Random change of the wind along the track (returns to the mean, exponential correlation)
+Wikipedia, "Ornstein-Uhlenbeck process" and "Autoregressive model" (AR(1))
+https://en.wikipedia.org/wiki/Ornstein%E2%80%93Uhlenbeck_process
+https://en.wikipedia.org/wiki/Autoregressive_model
+
+Wind depends on the position and not on the time (frozen turbulence field)
+MathWorks, "Dryden Wind Turbulence Model (Continuous)"
+https://www.mathworks.com/help/aeroblks/drydenwindturbulencemodelcontinuous.html
