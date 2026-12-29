@@ -298,6 +298,7 @@ classdef LapSimulatorGUI < handle
         % Selected is changed first, because changing Simulations draws the cards
         function duplicateSimulation(obj, n)
             newSimulation = obj.Simulations(n);
+            newSimulation.name = newSimulation.name + " (copy)";
             obj.SelectedSimulations = [obj.SelectedSimulations(1:n), true, obj.SelectedSimulations(n+1:end)];
             obj.Simulations = [obj.Simulations(1:n), newSimulation, obj.Simulations(n+1:end)];
         end
