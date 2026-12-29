@@ -7,3 +7,22 @@ https://en.wikipedia.org/wiki/Menger_curvature
 https://scolton-www.s3.amazonaws.com/docs/racing_physics.pdf    
 https://github.com/TUMFTM/laptime-simulation/blob/master/laptimesim/input/vehicles/F1_Shanghai.ini
 
+Rear wing share of the drag (20.3 %) and of the downforce (27.5 %), tables 3 and 4, p. 159
+U. Ravelli, M. Savini, "Aerodynamic Simulation of a 2017 F1 Car with Open-Source CFD Code", Journal of Traffic and Transportation Engineering 6 (2018) 155-163, doi 10.17265/2328-2142/2018.04.001
+https://www.davidpublisher.com/Public/uploads/Contribute/5b88eb315a456.pdf
+
+Minimum weight 733 kg with driver, without fuel (Art. 1.9 and 4.1), rear wing size and DRS (Art. 3.6), fuel flow limit 100 kg/h (Art. 5.1.4 and 5.1.5), electric motor limit 120 kW (Appendix 3), 1 litre fuel sample (Art. 6.6.2)
+FIA, 2018 Formula One Technical Regulations, 19 December 2017
+https://www.fia.com/file/64927/download/20785
+
+Race fuel limit 105 kg (Art. 30.5)
+FIA, 2018 Formula One Sporting Regulations, 19 December 2017
+https://www.fia.com/file/64928/download
+
+Wing drag grows with the square of the lift coefficient: Cd = Cd0 + Cl^2 / (pi * AR * e)
+NASA Glenn Research Center, "Induced Drag Coefficient", Beginner's Guide to Aeronautics, last updated 27 July 2023
+https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/
+
+Reference area of an F1 car: teams often use 1.5 m^2 (frontal area just under 1.5 m^2), some use 1 m^2
+P. Symonds, "The numbers that reveal F1's aerodynamic efficiency improvements", Autosport, 20 September 2023
+https://www.autosport.com/f1/news/the-numbers-that-reveal-f1s-aerodynamic-efficiency-improvements/10520755/
