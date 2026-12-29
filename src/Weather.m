@@ -5,8 +5,10 @@ classdef Weather
         Pressure double;                 % hPa, taking in count the track altitude
         Humidity double;                 % humidity, in %
         AirDensity double;               % rho: kg/m^3
-        WindSpeed double;                % m/s, the same everywhere on the track
+        WindSpeed double;                % m/s, mean over the lap
         WindDirection double;            % degrees, where the wind comes from (0 = north, 90 = east)
+        WindVariation double;            % largest local change of the wind, in % of the mean speed
+        WindSeed double;                 % same number = exactly the same wind
     end
 
     properties (Constant)
@@ -17,16 +19,21 @@ classdef Weather
         DEFAULT_HUMIDITY_PERCENT = 0
         DEFAULT_WIND_SPEED = 0
         DEFAULT_WIND_DIRECTION = 0
+        DEFAULT_WIND_VARIATION = 0
+        DEFAULT_WIND_SEED = 0
+        MEAN_WIND_GUST_LENGTH = 100      % meters, assumed (length during which the wind stays roughly the same)
     end
 
     methods
-        function obj = Weather(temperature, pressure, humidity, windSpeed, windDirection)
+        function obj = Weather(temperature, pressure, humidity, windSpeed, windDirection, windVariation, windSeed)
             arguments
                 temperature = Weather.DEFAULT_TEMPERATURE_CELSIUS
                 pressure = Weather.DEFAULT_PRESSURE_HPA
                 humidity = Weather.DEFAULT_HUMIDITY_PERCENT
                 windSpeed = Weather.DEFAULT_WIND_SPEED
                 windDirection = Weather.DEFAULT_WIND_DIRECTION
+                windVariation = Weather.DEFAULT_WIND_VARIATION
+                windSeed = Weather.DEFAULT_WIND_SEED
             end
 
             obj.Temperature = temperature;
@@ -35,16 +42,19 @@ classdef Weather
             obj.AirDensity = obj.getAirDensity();
             obj.WindSpeed = windSpeed;
             obj.WindDirection = windDirection;
+            obj.WindVariation = windVariation;
+            obj.WindSeed = windSeed;
         end
 
         % Creates two (1, N) vectors representing the wind at each racing line point
         % u = towards the east (+x),
         % v = towards the north (+y).
         function [u, v] = getWind(obj, track)
-            allPoints = ones(size(track.RacingLine.X));
+            % Mean wind + local change at each point
+            [changeU, changeV] = obj.getWindChange(track);
 
-            u = -obj.WindSpeed * sind(obj.WindDirection) * allPoints;
-            v = -obj.WindSpeed * cosd(obj.WindDirection) * allPoints;
+            u = -obj.WindSpeed * sind(obj.WindDirection) + changeU;
+            v = -obj.WindSpeed * cosd(obj.WindDirection) + changeV;
         end
 
         % Wind against the car at each racing line point (m/s), (1, N)
@@ -67,6 +77,37 @@ classdef Weather
     end
 
     methods (Access = private)
+        % Returns the local change of the wind, in m/s, for each racing line point
+        function [changeU, changeV] = getWindChange(obj, track)
+            % constant rand value generator to keep consistency across simulations
+            stream = RandStream("mt19937ar", Seed=obj.WindSeed);
+
+            changeU = obj.getSmoothNoise(track.MiniSectorLength, stream);
+            changeV = obj.getSmoothNoise(track.MiniSectorLength, stream);
+
+            % scaling the variations so the biggest one is WindVariation % of the wind speed
+            longest = max(hypot(changeU, changeV));
+            scale = obj.WindSpeed * obj.WindVariation / 100 / longest;
+
+            changeU = changeU * scale;
+            changeV = changeV * scale;
+        end
+
+        % https://en.wikipedia.org/wiki/Autoregressive_model
+        function x = getSmoothNoise(obj, distances, stream)
+            % part of the speed kept by the next speed value
+            memory = exp(-mean(distances) / obj.MEAN_WIND_GUST_LENGTH); % = 0.988
+
+            x = zeros(size(distances));
+
+            for n = 2:numel(distances)
+                x(n) = memory * x(n-1) + randn(stream);
+            end
+
+            % Mean of 0, so the mean wind over the lap does not change
+            x = x - mean(x);
+        end
+
         % Air density (kg/m^3) formula
         function rho = getAirDensity(obj)
             T_kelvin = obj.Temperature + 273.15;
