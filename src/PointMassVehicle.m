@@ -1,6 +1,7 @@
 classdef PointMassVehicle
     properties
-        Mass double;                     % kg
+        Mass double;                     % kg, car and driver, without fuel
+        FuelLoad double;                 % kg, assumed constant during the lap
         Body AerodynamicSurface;         % Body
         Wing AerodynamicSurface;         % Wing
         FrictionCoefficient double;      % µ (-)
@@ -8,21 +9,31 @@ classdef PointMassVehicle
         DrivetrainEfficiency double;     % 0-1
     end
 
+    properties (Dependent)
+        TotalMass                        % kg, car + driver + fuel (used in all the forces)
+    end
+
     methods
-        function obj = PointMassVehicle(mass, body, wing, frictionCoefficient, power, drivetrainEfficiency)
+        % fuelLoad (kg) is optional, 0 if not given
+        function obj = PointMassVehicle(mass, body, wing, frictionCoefficient, power, drivetrainEfficiency, fuelLoad)
             obj.Mass = mass;
             obj.Body = body;
             obj.Wing = wing;
             obj.FrictionCoefficient = frictionCoefficient;
             obj.Power = power;
             obj.DrivetrainEfficiency = drivetrainEfficiency;
+            obj.FuelLoad = fuelLoad;
+        end
+
+        function m = get.TotalMass(obj)
+            m = obj.Mass + obj.FuelLoad;
         end
 
         function a = getAvailableAcceleration(obj, v, k, rho, g, theta)
             P = obj.getCurrentPower();
             fEngine = P/v;
             % x = driving direction, y = cornering
-            fY = obj.Mass * v^2 * abs(k);           % force used to take the corner
+            fY = obj.TotalMass * v^2 * abs(k);           % force used to take the corner
 
             fTotal = obj.getMaximumGripForce(rho, v, g, theta);
 
@@ -36,16 +47,16 @@ classdef PointMassVehicle
             % force and the grip left over, minus the drag and the part of
             % the weight that pulls the car back when going uphill
             % a = F / m
-            fSlope = obj.Mass * g * sin(theta);  % positive uphill, negative downhill, so uphill makes harder to accelerate
+            fSlope = obj.TotalMass * g * sin(theta);  % positive uphill, negative downhill, so uphill makes harder to accelerate
             fAccelerationAvailable = min(fEngine, fAvailableGrip) - obj.getCurrentDragForce(rho, v) - fSlope;
-            a = fAccelerationAvailable / obj.Mass;
+            a = fAccelerationAvailable / obj.TotalMass;
         end
 
         function d = getAvailableDeceleration(obj, v, k, rho, g, theta)
             % Same as in getAvailableAcceleration, we have to calculate the
             % grip used by cornering first
 
-            fY = obj.Mass * v^2 * abs(k);
+            fY = obj.TotalMass * v^2 * abs(k);
             fTotal = obj.getMaximumGripForce(rho, v, g, theta);
             fAvailableGrip = sqrt(max(0, fTotal^2 - fY^2));
 
@@ -55,9 +66,9 @@ classdef PointMassVehicle
             % by the drag and by the weight when going uphill (both help to
             % decelerate).
 
-            fSlope = obj.Mass * g * sin(theta); % positive uphill, negative downhill, so downhill makes harder to brake
+            fSlope = obj.TotalMass * g * sin(theta); % positive uphill, negative downhill, so downhill makes harder to brake
             fDecelerationAvailable = fAvailableGrip + obj.getCurrentDragForce(rho, v) + fSlope;
-            d = fDecelerationAvailable / obj.Mass;
+            d = fDecelerationAvailable / obj.TotalMass;
         end
     end
 
@@ -69,7 +80,7 @@ classdef PointMassVehicle
 
         function nLoad = getNormalLoad(obj, rho, v, g, theta)
             % Lift is negative for downforce, so subtracting it adds load
-            nLoad = obj.Mass * g * cos(theta) - obj.getCurrentLiftForce(rho, v);
+            nLoad = obj.TotalMass * g * cos(theta) - obj.getCurrentLiftForce(rho, v);
         end
 
         function fGrip = getMaximumGripForce(obj, rho, v, g, theta)

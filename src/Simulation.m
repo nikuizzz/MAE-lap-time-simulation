@@ -41,7 +41,7 @@ classdef Simulation
         function S = getMaximumSpeedVector(obj)
             mu = obj.Vehicle.FrictionCoefficient;
             rho = obj.AirDensity;
-            m = obj.Vehicle.Mass;
+            m = obj.Vehicle.TotalMass;
 
             A_b = obj.Vehicle.Body.Area;
             Cd_b = obj.Vehicle.Body.DragCoeff;
