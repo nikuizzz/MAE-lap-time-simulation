@@ -1,8 +1,6 @@
 clear; clc; close all;
 
-body = AerodynamicSurface(-2.20, 1.56, 1);
-wing = AerodynamicSurface(-2.68, 0, 1);
-vehicle = PointMassVehicle(733, body, wing, 1.8, 695e3, 0.96);
+vehicle = buildSimulationVehicle(733, 695e3, 1.8);     % mass (kg), power (W), tyre friction (-)
 
 trackList = ["Catalunya", "Monza", "Spa", "Silverstone", "Suzuka", "Shanghai"];
 

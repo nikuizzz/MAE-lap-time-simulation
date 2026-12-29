@@ -13,16 +13,16 @@
 % The three levels (wingDownforceLevel, bodyDownforceLevel, bodyDragLevel) are in % of the base car (100 = base car).
 function vehicle = buildSimulationVehicle(mass, power, mu, fuelLoad, wingDownforceLevel, bodyDownforceLevel, bodyDragLevel)
     arguments
-        mass                         % car and driver, without fuel (kg)
-        power                        % W
-        mu                           % tyre friction coefficient (-)
-        fuelLoad                     % kg
-        wingDownforceLevel           % downforce of the rear wing (%), its drag follows
-        bodyDownforceLevel           % downforce of the rest of the car (%)
-        bodyDragLevel                % drag of the rest of the car (%)
+        mass                                                 % car and driver, without fuel (kg)
+        power                                                % W
+        mu                                                   % tyre friction coefficient (-)
+        fuelLoad = PointMassVehicle.MIN_FUEL_LOAD            % kg
+        wingDownforceLevel = 100                             % downforce of the rear wing (%), its drag follows
+        bodyDownforceLevel = 100                             % downforce of the rest of the car (%)
+        bodyDragLevel = 100                                  % drag of the rest of the car (%)
     end
 
-    assert(wingLevel >= 0, "The wing level is a % and cannot be negative");
+    assert(wingDownforceLevel >= 0, "The wing level is a % and cannot be negative");
     assert(bodyDownforceLevel >= 0, "The body downforce level is a % and cannot be negative");
     assert(bodyDragLevel >= 0, "The body drag level is a % and cannot be negative");
 
