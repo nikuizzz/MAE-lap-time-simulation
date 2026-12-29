@@ -14,7 +14,7 @@
 function vehicle = buildSimulationVehicle(mass, power, mu, fuelLoad, wingDownforceLevel, bodyDownforceLevel, bodyDragLevel)
     arguments
         mass                                                 % car and driver, without fuel (kg)
-        power                                                % W
+        power                                                % kW
         mu                                                   % tyre friction coefficient (-)
         fuelLoad = PointMassVehicle.MIN_FUEL_LOAD            % kg
         wingDownforceLevel = 100                             % downforce of the rear wing (%), its drag follows

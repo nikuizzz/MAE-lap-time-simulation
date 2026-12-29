@@ -9,7 +9,7 @@ classdef PointMassVehicle
         Body AerodynamicSurface;         % Body
         Wing AerodynamicSurface;         % Wing
         FrictionCoefficient double;      % µ (-)
-        Power double;                    % W
+        Power double;                    % kW
         DrivetrainEfficiency double;     % 0-1
     end
 
@@ -85,7 +85,7 @@ classdef PointMassVehicle
     methods(Access = private)
         function P = getCurrentPower(obj)
             % Add power curve later
-            P = obj.Power * obj.DrivetrainEfficiency;
+            P = obj.Power * obj.DrivetrainEfficiency * 1000; % kW to W
         end
 
         function nLoad = getNormalLoad(obj, rho, v, g, theta)
