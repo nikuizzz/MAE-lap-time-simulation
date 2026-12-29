@@ -5,6 +5,8 @@ classdef Weather
         Pressure double;                 % hPa, taking in count the track altitude
         Humidity double;                 % humidity, in %
         AirDensity double;               % rho: kg/m^3
+        WindSpeed double;                % m/s, the same everywhere on the track
+        WindDirection double;            % degrees, where the wind comes from (0 = north, 90 = east)
     end
 
     properties (Constant)
@@ -13,20 +15,54 @@ classdef Weather
         DEFAULT_TEMPERATURE_CELSIUS = 15
         DEFAULT_PRESSURE_HPA = 1013.25
         DEFAULT_HUMIDITY_PERCENT = 0
+        DEFAULT_WIND_SPEED = 0
+        DEFAULT_WIND_DIRECTION = 0
     end
 
     methods
-        function obj = Weather(temperature, pressure, humidity)
+        function obj = Weather(temperature, pressure, humidity, windSpeed, windDirection)
             arguments
                 temperature = Weather.DEFAULT_TEMPERATURE_CELSIUS
                 pressure = Weather.DEFAULT_PRESSURE_HPA
                 humidity = Weather.DEFAULT_HUMIDITY_PERCENT
+                windSpeed = Weather.DEFAULT_WIND_SPEED
+                windDirection = Weather.DEFAULT_WIND_DIRECTION
             end
 
             obj.Temperature = temperature;
             obj.Pressure = pressure;
             obj.Humidity = humidity;
             obj.AirDensity = obj.getAirDensity();
+            obj.WindSpeed = windSpeed;
+            obj.WindDirection = windDirection;
+        end
+
+        % Creates two (1, N) vectors representing the wind at each racing line point
+        % u = towards the east (+x),
+        % v = towards the north (+y).
+        function [u, v] = getWind(obj, track)
+            allPoints = ones(size(track.RacingLine.X));
+
+            u = -obj.WindSpeed * sind(obj.WindDirection) * allPoints;
+            v = -obj.WindSpeed * cosd(obj.WindDirection) * allPoints;
+        end
+
+        % Wind against the car at each racing line point (m/s), (1, N)
+        % vector: positive = headwind, negative = tailwind.
+        function h = getHeadwind(obj, track)
+            [uWind, vWind] = obj.getWind(track);
+
+            tX = track.RacingLine.X;
+            ntX = [track.RacingLine.X(2:end) track.RacingLine.X(1)];
+
+            tY = track.RacingLine.Y;
+            ntY = [track.RacingLine.Y(2:end) track.RacingLine.Y(1)];
+
+            dCar = hypot(ntX - tX, ntY - tY);
+            uCar = (ntX - tX) ./ dCar;
+            vCar = (ntY - tY) ./ dCar;
+
+            h = - (uWind .* uCar + vWind .* vCar);
         end
     end
 
@@ -34,7 +70,7 @@ classdef Weather
         % Air density (kg/m^3) formula
         function rho = getAirDensity(obj)
             T_kelvin = obj.Temperature + 273.15;
-            
+
             pv_hPa = obj.getVapourPressure();
             pd_hPa = obj.Pressure - pv_hPa;
 

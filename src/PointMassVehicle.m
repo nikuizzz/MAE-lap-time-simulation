@@ -32,13 +32,18 @@ classdef PointMassVehicle
             m = obj.Mass + obj.FuelLoad;
         end
 
-        function a = getAvailableAcceleration(obj, v, k, rho, g, theta)
+        function a = getAvailableAcceleration(obj, v, k, rho, g, theta, headwind)
+            % Drag and downforce depend on the speed of the air around the car:
+            % vAir = v + speed of the wind against the car
+            % headwing is either positive (against the car, more deceleration) or negative (tailwind, more acceleration)
+            vAir = max(0, v + headwind);
+
             P = obj.getCurrentPower();
             fEngine = P/v;
             % x = driving direction, y = cornering
             fY = obj.TotalMass * v^2 * abs(k);           % force used to take the corner
 
-            fTotal = obj.getMaximumGripForce(rho, v, g, theta);
+            fTotal = obj.getMaximumGripForce(rho, vAir, g, theta);
 
             % available grip = what is left of the max grip (µN) once the
             % cornering force fY is used (friction circle, Pythagoras).
@@ -51,16 +56,18 @@ classdef PointMassVehicle
             % the weight that pulls the car back when going uphill
             % a = F / m
             fSlope = obj.TotalMass * g * sin(theta);  % positive uphill, negative downhill, so uphill makes harder to accelerate
-            fAccelerationAvailable = min(fEngine, fAvailableGrip) - obj.getCurrentDragForce(rho, v) - fSlope;
+            fAccelerationAvailable = min(fEngine, fAvailableGrip) - obj.getCurrentDragForce(rho, vAir) - fSlope;
             a = fAccelerationAvailable / obj.TotalMass;
         end
 
-        function d = getAvailableDeceleration(obj, v, k, rho, g, theta)
+        function d = getAvailableDeceleration(obj, v, k, rho, g, theta, headwind)
+            vAir = max(0, v + headwind);
+
             % Same as in getAvailableAcceleration, we have to calculate the
             % grip used by cornering first
 
             fY = obj.TotalMass * v^2 * abs(k);
-            fTotal = obj.getMaximumGripForce(rho, v, g, theta);
+            fTotal = obj.getMaximumGripForce(rho, vAir, g, theta);
             fAvailableGrip = sqrt(max(0, fTotal^2 - fY^2));
 
             % We assume that there is no minimum fBrake and the brakes can
@@ -70,7 +77,7 @@ classdef PointMassVehicle
             % decelerate).
 
             fSlope = obj.TotalMass * g * sin(theta); % positive uphill, negative downhill, so downhill makes harder to brake
-            fDecelerationAvailable = fAvailableGrip + obj.getCurrentDragForce(rho, v) + fSlope;
+            fDecelerationAvailable = fAvailableGrip + obj.getCurrentDragForce(rho, vAir) + fSlope;
             d = fDecelerationAvailable / obj.TotalMass;
         end
     end

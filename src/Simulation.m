@@ -7,6 +7,8 @@ classdef Simulation
 
     properties (Constant)
         g = 9.81                         % m/s^2
+        HIGHEST_SPEED = 120              % m/s, faster than the car can go (only used for the wind in the corners)
+        NB_WIND_ITERATIONS = 5
     end
 
     methods
@@ -64,16 +66,31 @@ classdef Simulation
             % V = nthroot(((mu*Fn) ^ 2) ./ ((m ./ (1 ./ kappa) .^ 2) + ( (1/2) * rho * A * Cd ) ^ 2), 4);
             % sometimes it returns imaginary numbers for very high speed
             num = (mu * N0);
-            den = ( sqrt((m .* kappa) .^ 2 + Drag^2) + mu * Lift );
 
             % temporary solution to avoid imaginary numbers
             % den <= 0: the grip added by downforce grows faster with v^2 than
             % the force the corner needs, so grip never limits the speed here.
             % These points get no cornering limit (Inf); the forward pass
             % (power and drag) will set their speed later.
-            S = Inf(size(kappa));
-            gripLimited = den > 0;
-            S(gripLimited) = sqrt(num(gripLimited) ./ den(gripLimited));
+            %
+            % Wind: drag and downforce depend on the air speed (v + headwind)
+            % and not on v, so we multiply them by ((v + headwind) / v)^2.
+            % We need v to calculate this ratio, but v is the result: we
+            % start without wind and repeat with the new v. Without wind the
+            % ratio is always 1.
+            headwind = obj.Weather.getHeadwind(obj.Track);
+            airRatio = ones(size(kappa));
+
+            for i = 1:obj.NB_WIND_ITERATIONS + 1
+                den = sqrt((m .* kappa) .^ 2 + (Drag * airRatio) .^ 2) + mu * Lift * airRatio;
+
+                S = Inf(size(kappa));
+                gripLimited = den > 0;
+                S(gripLimited) = sqrt(num(gripLimited) ./ den(gripLimited));
+
+                v = min(S, obj.HIGHEST_SPEED);
+                airRatio = (max(0, v + headwind) ./ v) .^ 2;
+            end
         end
 
         function Sf = computeSpeedProfileForwardPass(obj, startSpeed)
@@ -82,12 +99,13 @@ classdef Simulation
             Sf(1) = min(startSpeed, V(1));
             kappa = obj.Track.Curvature;
             theta = obj.Track.Inclination;
+            headwind = obj.Weather.getHeadwind(obj.Track);
 
             for n = 1:obj.Track.NbSimulationPoints-1
                 k = (kappa(n) + kappa(n+1)) / 2;
                 entryV = Sf(n);
 
-                a = obj.Vehicle.getAvailableAcceleration(entryV, k, obj.Weather.AirDensity, obj.g, theta(n));
+                a = obj.Vehicle.getAvailableAcceleration(entryV, k, obj.Weather.AirDensity, obj.g, theta(n), headwind(n));
 
                 d = obj.Track.MiniSectorLength(n);
 
@@ -101,13 +119,14 @@ classdef Simulation
             Sb = Sf;
             kappa = obj.Track.Curvature;
             theta = obj.Track.Inclination;
+            headwind = obj.Weather.getHeadwind(obj.Track);
 
             for n = obj.Track.NbSimulationPoints-1:-1:1
                 k = (kappa(n) + kappa(n+1)) / 2;
 
                 Vexit = Sb(n+1);
 
-                decel = obj.Vehicle.getAvailableDeceleration(Vexit, k, obj.Weather.AirDensity, obj.g, theta(n));
+                decel = obj.Vehicle.getAvailableDeceleration(Vexit, k, obj.Weather.AirDensity, obj.g, theta(n), headwind(n));
 
                 d = obj.Track.MiniSectorLength(n);
 
