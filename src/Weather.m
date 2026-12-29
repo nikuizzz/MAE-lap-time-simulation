@@ -6,7 +6,7 @@ classdef Weather
         Humidity double;                 % humidity, in %
         AirDensity double;               % rho: kg/m^3
         WindSpeed double;                % m/s, mean over the lap
-        WindDirection double;            % degrees, where the wind comes from (0 = north, 90 = east)
+        WindDirection WindDirection;     % where the wind comes from
         WindVariation double;            % largest local change of the wind, in % of the mean speed
         WindSeed double;                 % same number = exactly the same wind
     end
@@ -18,7 +18,7 @@ classdef Weather
         DEFAULT_PRESSURE_HPA = 1013.25
         DEFAULT_HUMIDITY_PERCENT = 0
         DEFAULT_WIND_SPEED = 0
-        DEFAULT_WIND_DIRECTION = 0
+        DEFAULT_WIND_DIRECTION = WindDirection.North
         DEFAULT_WIND_VARIATION = 0
         DEFAULT_WIND_SEED = 0
         MEAN_WIND_GUST_LENGTH = 100      % meters, assumed (length during which the wind stays roughly the same)
@@ -31,7 +31,7 @@ classdef Weather
                 pressure = Weather.DEFAULT_PRESSURE_HPA
                 humidity = Weather.DEFAULT_HUMIDITY_PERCENT
                 windSpeed = Weather.DEFAULT_WIND_SPEED
-                windDirection = Weather.DEFAULT_WIND_DIRECTION
+                windDirection (1,1) WindDirection = Weather.DEFAULT_WIND_DIRECTION
                 windVariation = Weather.DEFAULT_WIND_VARIATION
                 windSeed = Weather.DEFAULT_WIND_SEED
             end
