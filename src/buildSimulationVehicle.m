@@ -9,13 +9,27 @@
 %
 % CAR_CLA and CAR_CDA come from the TUMFTM simulation F1_Shanghai.ini
 % https://github.com/TUMFTM/laptime-simulation/blob/master/laptimesim/input/vehicles/F1_Shanghai.ini
-function vehicle = buildSimulationVehicle(wingLevel, mass, power, mu, fuelLoad)
-    assert(wingLevel >= 0, "The wing level is a percentage, it cannot be negative");
+%
+% The three levels (wingDownforceLevel, bodyDownforceLevel, bodyDragLevel) are in % of the base car (100 = base car).
+function vehicle = buildSimulationVehicle(mass, power, mu, fuelLoad, wingDownforceLevel, bodyDownforceLevel, bodyDragLevel)
+    arguments
+        mass                         % car and driver, without fuel (kg)
+        power                        % W
+        mu                           % tyre friction coefficient (-)
+        fuelLoad                     % kg
+        wingDownforceLevel           % downforce of the rear wing (%), its drag follows
+        bodyDownforceLevel           % downforce of the rest of the car (%)
+        bodyDragLevel                % drag of the rest of the car (%)
+    end
 
-    CAR_CLA = -4.88;             % downforce of the whole car, C_l * A (m^2), negative = downforce
-    CAR_CDA = 1.56;              % drag of the whole car, C_d * A (m^2)
-    WING_LIFT_SHARE = 0.275;     % part of the downforce made by the rear wing
-    WING_DRAG_SHARE = 0.203;     % part of the drag made by the rear wing
+    assert(wingLevel >= 0, "The wing level is a % and cannot be negative");
+    assert(bodyDownforceLevel >= 0, "The body downforce level is a % and cannot be negative");
+    assert(bodyDragLevel >= 0, "The body drag level is a % and cannot be negative");
+
+    BASE_CAR_CLA = -4.88;             % downforce of the whole car, C_l * A (m^2), negative = downforce
+    BASE_CAR_CDA = 1.56;              % drag of the whole car, C_d * A (m^2)
+    WING_LIFT_SHARE = 0.275;      % part of the downforce made by the rear wing
+    WING_DRAG_SHARE = 0.203;      % part of the drag made by the rear wing
     DRIVETRAIN_EFFICIENCY = 0.96;
 
     % CAR_CLA and CAR_CDA already take in count the lift / drag area,
@@ -23,16 +37,20 @@ function vehicle = buildSimulationVehicle(wingLevel, mass, power, mu, fuelLoad)
     REFERENCE_AREA = 1;
 
     % Rear wing of the base car
-    baseWingClA = WING_LIFT_SHARE * CAR_CLA;
-    baseWingCdA = WING_DRAG_SHARE * CAR_CDA;
+    baseWingClA = WING_LIFT_SHARE * BASE_CAR_CLA;
+    baseWingCdA = WING_DRAG_SHARE * BASE_CAR_CDA;
 
     % The drag of a wing grows with the square of its downforce
     % (CdA = k * ClA^2), so half the wing makes a quarter of the drag.
-    level = wingLevel / 100;
+    level = wingDownforceLevel / 100;
     wingClA = level * baseWingClA;
     wingCdA = level^2 * baseWingCdA;
 
-    body = AerodynamicSurface(CAR_CLA - baseWingClA, CAR_CDA - baseWingCdA, REFERENCE_AREA);
+    % Body = everything except the rear wing
+    bodyClA = (BASE_CAR_CLA - baseWingClA) * bodyDownforceLevel / 100;
+    bodyCdA = (BASE_CAR_CDA - baseWingCdA) * bodyDragLevel / 100;
+
+    body = AerodynamicSurface(bodyClA, bodyCdA, REFERENCE_AREA);
     wing = AerodynamicSurface(wingClA, wingCdA, REFERENCE_AREA);
 
     vehicle = PointMassVehicle(mass, body, wing, mu, power, DRIVETRAIN_EFFICIENCY, fuelLoad); 

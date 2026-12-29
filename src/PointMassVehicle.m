@@ -1,4 +1,8 @@
 classdef PointMassVehicle
+    properties (Constant)
+        MIN_FUEL_LOAD = 2.5;               % kg (assumed value for 1 flying lap)
+    end
+
     properties
         Mass double;                     % kg, car and driver, without fuel
         FuelLoad double;                 % kg, assumed constant during the lap
@@ -14,7 +18,6 @@ classdef PointMassVehicle
     end
 
     methods
-        % fuelLoad (kg) is optional, 0 if not given
         function obj = PointMassVehicle(mass, body, wing, frictionCoefficient, power, drivetrainEfficiency, fuelLoad)
             obj.Mass = mass;
             obj.Body = body;
