@@ -1,6 +1,6 @@
 clear; clc; close all;
 
-track = Track("Catalunya");
+track = Track("Spa");
 body = AerodynamicSurface(-2.20, 1.56, 1);
 wing = AerodynamicSurface(-2.68, 0, 1);
 vehicle = PointMassVehicle(733, body, wing, 1.8, 695e3, 0.96);
@@ -13,7 +13,8 @@ t = simulation.run( ...
     showForwardPass = true, ...
     showBackwardPass = true, ...
     plotSpeedCurves = true, ...
-    compareWithF1Data = true);
+    compareWithF1Data = true, ...
+    plotWithInclination = true);
 lapTime = Utils.formatLapTime(t);
 
 fprintf("Lap time (%s): %s\n", track.Name, lapTime);

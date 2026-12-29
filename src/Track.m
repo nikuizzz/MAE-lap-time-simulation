@@ -6,8 +6,9 @@ classdef Track
         RacingLine TrackLine
         LengthM double
         NbSimulationPoints double
-        Curvature (1, :) double
-        MiniSectorLength (1, :) double
+        Curvature (1, :) double % 1/m
+        MiniSectorLength (1, :) double % meters
+        Inclination (1, :) double % rad, positive = uphill
     end
 
     properties (Constant)
@@ -29,15 +30,18 @@ classdef Track
             obj.NbSimulationPoints = RacingLine.NbPoints;
             obj.Curvature = obj.getCurvature();
             obj.MiniSectorLength = obj.getMiniSectorsLength();
+            obj.Inclination = obj.getInclination();
         end
 
-        function [cX, cY, lX, lY, rX, rY] = getTrackLines(obj)
-            cX = [obj.RacingLine.X track.RacingLine.X(1)];
-            cY = [obj.RacingLine.Y track.RacingLine.Y(1)];
-            lX = [obj.LeftLine.X track.LeftLine.X(1)];
-            lY = [obj.LeftLine.Y track.LeftLine.Y(1)];
-            rX = [obj.RightLine.X track.RightLine.X(1)];
-            rY = [obj.RightLine.Y track.RightLine.Y(1)];
+        function [rX, rY, rZ, blX, blY, brX, brY, cZ] = getTrackLines(obj)
+            rX = [obj.RacingLine.X obj.RacingLine.X(1)];
+            rY = [obj.RacingLine.Y obj.RacingLine.Y(1)];
+            rZ = [obj.RacingLine.Z obj.RacingLine.Z(1)];
+            blX = [obj.LeftLine.X obj.LeftLine.X(1)];
+            blY = [obj.LeftLine.Y obj.LeftLine.Y(1)];
+            brX = [obj.RightLine.X obj.RightLine.X(1)];
+            brY = [obj.RightLine.Y obj.RightLine.Y(1)];
+            cZ = [obj.RightLine.Z obj.RightLine.Z(1)];
         end
     end
 
@@ -51,15 +55,17 @@ classdef Track
             racingLinePoints = readmatrix(RacingLinePath)';
             trackLinePoints = readmatrix(TrackLinePath)';
 
-            % Racing line (trajectory)
-            tX = racingLinePoints(1, :);
-            tY = racingLinePoints(2, :);
-
             % Inner / outer lines
             cX = trackLinePoints(1, :);
             cY = trackLinePoints(2, :);
             cWR = trackLinePoints(3, :); % width to the right
             cWL = trackLinePoints(4, :); % width to the left
+            cZ = trackLinePoints(5, :); % height
+
+            % Racing line (trajectory)
+            rX = racingLinePoints(1, :);
+            rY = racingLinePoints(2, :);
+            rZ = Track.getRacingLineHeight(rX, rY, cX, cY, cZ);
 
             % Each value contains the n+1 element of cX,cY, with the first
             % value being the last one (wrapping with mod)
@@ -71,19 +77,15 @@ classdef Track
 
             % We assume that all of the tracks are mapped in the same
             % direction and that the left border is the outer border.
-            lX = cX - cWL .* sin(thetaToNextPoint - pi / 2);
-            lY = cY + cWL .* cos(thetaToNextPoint - pi / 2);
-            rX = cX - cWR .* sin(thetaToNextPoint + pi / 2);
-            rY = cY + cWR .* cos(thetaToNextPoint + pi / 2);
+            blX = cX - cWL .* sin(thetaToNextPoint - pi / 2);
+            blY = cY + cWL .* cos(thetaToNextPoint - pi / 2);
+            brX = cX - cWR .* sin(thetaToNextPoint + pi / 2);
+            brY = cY + cWR .* cos(thetaToNextPoint + pi / 2);
 
-            % Comment for later: when plotting, the first point of each
-            % vector should be added to the end of that vector so that plot
-            % draws a continuous line
-
-            LeftLine = TrackLine(lX, lY);
-            RightLine = TrackLine(rX, rY);
-            RacingLine = TrackLine(tX, tY, 2);
-            CenterLine = TrackLine(cX, cY);
+            LeftLine = TrackLine(blX, blY, 0, cZ);
+            RightLine = TrackLine(brX, brY, 0, cZ);
+            CenterLine = TrackLine(cX, cY, 0, cZ);
+            RacingLine = TrackLine(rX, rY, 2, rZ);
         end
 
         function D = getMiniSectorsLength(obj)
@@ -96,6 +98,18 @@ classdef Track
             D = hypot(aX - bX, aY - bY);
         end
 
+        % Returns a (1, N) matrix where each element n is the inclination angle (positive = uphill)
+        % of the track in the mini-sector (n, n+1)
+        function theta = getInclination(obj)
+            Z = obj.RacingLine.Z;
+            dZ = [Z(2:end), Z(1)] - Z;
+
+            D = [obj.MiniSectorLength(2:end), obj.MiniSectorLength(1)];
+
+            theta = atan(dZ ./ D);
+        end
+
+        % Returns a (1, N) matrix where each element n is the curvature of the track at point n
         function K = getCurvature(obj)
             P = 1:obj.RacingLine.NbPoints;
 
@@ -125,6 +139,29 @@ classdef Track
             area = (1/2) .* abs(uv);
 
             K = (4 * area) ./ ( abs(ab) .* abs(ac) .* abs(bc));
+        end
+    end
+
+    methods(Static, Access = private)
+        % Height of each racing line point = height of the closest centre line point.
+        function tZ = getRacingLineHeight(rX, rY, cX, cY, cZ)
+            D = hypot(rX' - cX, rY' - cY);
+
+            % % of the lap each point is at
+            tLap = (0:numel(rX)-1)' / numel(rX);
+            cLap = (0:numel(cX)-1) / numel(cX);
+
+            % gap between positions
+            gap = abs(mod(tLap - cLap + 0.5, 1) - 0.5);
+
+            % filtering out positions where the gape is more that 5% of the lap
+            % this removes artifacts on tracks with bridges (ex: Suzuka), where a position
+            % below the bridge can be counted as the closest one to one on the bridge
+            D(gap > 0.05) = Inf;
+
+            % each trajectory point's closest center point index
+            [~, closest] = min(D, [], 2);
+            tZ = cZ(closest);
         end
     end
 end

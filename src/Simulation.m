@@ -54,7 +54,9 @@ classdef Simulation
             Drag = (1/2) * rho * ( A_b*Cd_b + A_w*Cd_w );
             Lift = (1/2) * rho * ( A_b*Cl_b + A_w*Cl_w );
 
-            N0 = m * obj.g; % Fn = mg*cos(theta), theta being 0 in our case (no track inclination)
+            % Normal load: Fn = mg*cos(theta)
+            theta = obj.Track.Inclination;
+            N0 = m * obj.g * cos(theta);
 
             kappa = obj.Track.Curvature;
 
@@ -70,7 +72,7 @@ classdef Simulation
             % (power and drag) will set their speed later.
             S = Inf(size(kappa));
             gripLimited = den > 0;
-            S(gripLimited) = sqrt(num ./ den(gripLimited));
+            S(gripLimited) = sqrt(num(gripLimited) ./ den(gripLimited));
         end
 
         function Sf = computeSpeedProfileForwardPass(obj, startSpeed)
@@ -78,12 +80,13 @@ classdef Simulation
             V = obj.getMaximumSpeedVector();
             Sf(1) = min(startSpeed, V(1));
             kappa = obj.Track.Curvature;
+            theta = obj.Track.Inclination;
 
             for n = 1:obj.Track.NbSimulationPoints-1
                 k = (kappa(n) + kappa(n+1)) / 2;
                 entryV = Sf(n);
 
-                a = obj.Vehicle.getAvailableAcceleration(entryV, k, obj.AirDensity, obj.g);
+                a = obj.Vehicle.getAvailableAcceleration(entryV, k, obj.AirDensity, obj.g, theta(n));
 
                 d = obj.Track.MiniSectorLength(n);
 
@@ -96,13 +99,14 @@ classdef Simulation
         function Sb = computeSpeedProfileBackwardPass(obj, Sf)
             Sb = Sf;
             kappa = obj.Track.Curvature;
+            theta = obj.Track.Inclination;
 
             for n = obj.Track.NbSimulationPoints-1:-1:1
                 k = (kappa(n) + kappa(n+1)) / 2;
 
                 Vexit = Sb(n+1);
 
-                decel = obj.Vehicle.getAvailableDeceleration(Vexit, k, obj.AirDensity, obj.g);
+                decel = obj.Vehicle.getAvailableDeceleration(Vexit, k, obj.AirDensity, obj.g, theta(n));
 
                 d = obj.Track.MiniSectorLength(n);
 

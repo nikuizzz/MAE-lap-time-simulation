@@ -6,6 +6,7 @@ classdef SimulationWrapper
 
     properties (Constant)
         ValidationFolder = "..\data\validation\"
+        HeightScale = 1.5                    % heights are drawn 1.5x bigger in the 3D plots
     end
 
     methods
@@ -25,6 +26,7 @@ classdef SimulationWrapper
                 opts.showBackwardPass (1,1) logical = false
                 opts.plotSpeedCurves (1,1) logical = false
                 opts.compareWithF1Data (1,1) logical = false
+                opts.plotWithInclination (1,1) logical = false
             end
 
             [F, B, t, V] = obj.Simulation.getResults();
@@ -36,26 +38,31 @@ classdef SimulationWrapper
 
             lapTime = Utils.formatLapTime(t);
 
-            [cX, cY, lX, lY, rX, rY] = obj.getTrackLines();
+            [rX, rY, rZ, blX, blY, brX, brY, cZ] = obj.Simulation.Track.getTrackLines();
+
+            if ~opts.plotWithInclination
+                rZ = rZ .* 0;
+                cZ = cZ .* 0;
+            end
 
             if opts.showTrack
-                obj.plotTrack(cX, cY, lX, lY, rX, rY);
+                obj.plotTrack(rX, rY, rZ, blX, blY, brX, brY, cZ);
             end
 
             if opts.showCurvature
-                obj.plotTrackCurvature(cX, cY);
+                obj.plotTrackCurvature(rX, rY, rZ);
             end
 
             if opts.showMaximumSpeedPass
-                obj.plotSpeedPass(cX, cY, V, "Maximum cornering speed (km/h)");
+                obj.plotSpeedPass(rX, rY, rZ, V, "Maximum cornering speed (km/h)");
             end
 
             if opts.showForwardPass
-                obj.plotSpeedPass(cX, cY, F, "Forward pass speed (km/h)");
+                obj.plotSpeedPass(rX, rY, rZ, F, "Forward pass speed (km/h)");
             end
 
             if opts.showBackwardPass
-                obj.plotSpeedPass(cX, cY, B, "Backward pass speed (km/h)");
+                obj.plotSpeedPass(rX, rY, rZ, B, "Backward pass speed (km/h)");
             end
 
             if opts.plotSpeedCurves
@@ -69,49 +76,40 @@ classdef SimulationWrapper
     end
 
     methods(Access = private)
-        % Track lines, looped around
-        function [cX, cY, lX, lY, rX, rY] = getTrackLines(obj)
-            track = obj.Simulation.Track;
-            cX = [track.RacingLine.X track.RacingLine.X(1)];
-            cY = [track.RacingLine.Y track.RacingLine.Y(1)];
-            lX = [track.LeftLine.X track.LeftLine.X(1)];
-            lY = [track.LeftLine.Y track.LeftLine.Y(1)];
-            rX = [track.RightLine.X track.RightLine.X(1)];
-            rY = [track.RightLine.Y track.RightLine.Y(1)];
-        end
-
         % Plot the track lines
-        function plotTrack(obj, cX, cY, lX, lY, rX, rY)
+        function plotTrack(obj, rX, rY, rZ, blX, blY, brX, brY, cZ)
             track = obj.Simulation.Track;
             figure; hold on; axis equal; axis off; grid off;
-            plot(cX, cY, lX, lY, rX, rY);
+            plot3(rX, rY, rZ, blX, blY, cZ, brX, brY, cZ);
             title(sprintf("Circuit: %s, Length (m): %.0f", track.Name, track.LengthM));
             legend("Racing line", "Left line", "Right line");
+            obj.plotWithInclination(rZ);
             hold off;
         end
 
         % Plot the track curvature
-        function plotTrackCurvature(obj, cX, cY)
+        function plotTrackCurvature(obj, rX, rY, rZ)
             K = obj.Simulation.Track.Curvature;
             K = [K K(1)];
 
             figure; axis equal; axis off;
             title(sprintf("Circuit: %s, Corner curvature", obj.Simulation.Track.Name));
-            patch([cX(:); NaN], [cY(:); NaN], [K(:); NaN], ...
+            patch([rX(:); NaN], [rY(:); NaN], [rZ(:); NaN], [K(:); NaN], ...
                 'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 2);
             colormap(SimulationWrapper.getCurvatureColorMap());
             cb = colorbar;
             cb.Label.String = "Curvature (1/m)";
+            obj.plotWithInclination(rZ);
         end
 
         % Plot the speed of vector S against the track (works for max speed
         % pass, forward pass, backward pass).
-        function plotSpeedPass(obj, cX, cY, S, titleText)
+        function plotSpeedPass(obj, rX, rY, rZ, S, titleText)
             S = min(S, obj.SpeedCap);
 
             figure; axis equal; axis off;
             title(sprintf("Circuit: %s, %s", obj.Simulation.Track.Name, titleText));
-            patch([cX(:); NaN], [cY(:); NaN], [S(:); NaN], ...
+            patch([rX(:); NaN], [rY(:); NaN], [rZ(:); NaN], [S(:); NaN], ...
                 'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 2);
 
             colormap(SimulationWrapper.getSpeedColorMap());
@@ -120,6 +118,15 @@ classdef SimulationWrapper
             end
             cb = colorbar;
             cb.Label.String = "Speed (km/h)";
+            obj.plotWithInclination(rZ);
+        end
+
+        function plotWithInclination(obj, rZ)
+            if any(rZ)
+                view(3);
+                daspect([1 1 1/obj.HeightScale]);
+                set(gca, 'Clipping', 'off');   % don't cut the track when zooming in
+            end
         end
 
         % Plot the speed curves against the distance along the lap

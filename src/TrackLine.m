@@ -2,32 +2,36 @@ classdef TrackLine
     properties
         X (1, :) double
         Y (1, :) double
+        Z (1, :) double % relative height in meters (m)
         LengthM double;
         NbPoints double;
     end
 
     methods
-        function obj = TrackLine(x, y, step)
+        function obj = TrackLine(x, y, step, z)
             arguments
                 x (1, :) double
                 y (1, :) double
                 step (1, 1) double {mustBeInteger, mustBeNonnegative} = 0   % 0 = no interpolation
+                z (1, :) double = zeros(size(x))                            % 0 = flat track
             end
             assert(numel(x) == numel(y), "Coordinate vectors sizes must be equal");
+            assert(numel(x) == numel(z), "There must be one height per point");
 
             if step > 0
-                [x, y] = TrackLine.resamplePoints(x, y, step);
+                [x, y, z] = TrackLine.resamplePoints(x, y, z, step);
             end
 
             obj.X = x;
             obj.Y = y;
+            obj.Z = z;
             obj.LengthM = getLengthMeters(obj);
             obj.NbPoints = size(x, 2);
         end
     end
 
     methods(Static, Access = private)
-        function [x, y] = resamplePoints(x, y, step)
+        function [x, y, z] = resamplePoints(x, y, z, step)
             % Uses the Curve Fitting Toolbox (csape, fnval).
             for pass = 1:step
                 % close the loop
@@ -46,6 +50,10 @@ classdef TrackLine
 
                 x = reshape([x; xyMid(1, :)], 1, []);       % interleave: P1, M1, P2, M2, ...
                 y = reshape([y; xyMid(2, :)], 1, []);
+
+                % average of n-1 and n+1
+                zMid = (z + [z(2:end) z(1)]) / 2;
+                z = reshape([z; zMid], 1, []);
             end
         end
     end
