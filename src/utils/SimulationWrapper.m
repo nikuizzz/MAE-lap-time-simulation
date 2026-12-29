@@ -83,7 +83,14 @@ classdef SimulationWrapper
     % Static methods for plotting track and curvature, which don't need a simulation
     methods(Static)
         % Plot the track lines
-        function plotTrack(ax, track, withInclination)
+        function plotTrack(ax, track, withInclination, opts)
+            arguments
+                ax
+                track Track
+                withInclination (1,1) logical
+                opts.showTitle (1,1) logical = true
+            end
+
             [rX, rY, rZ, blX, blY, brX, brY, cZ] = track.getTrackLines();
 
             if ~withInclination
@@ -93,14 +100,23 @@ classdef SimulationWrapper
 
             hold(ax, "on"); axis(ax, "equal"); axis(ax, "off"); grid(ax, "off");
             plot3(ax, rX, rY, rZ, blX, blY, cZ, brX, brY, cZ);
-            title(ax, sprintf("Circuit: %s, Length (m): %.0f", track.Name, track.LengthM));
+            if opts.showTitle
+                title(ax, sprintf("Circuit: %s, Length (m): %.0f", track.Name, track.LengthM));
+            end
             legend(ax, "Racing line", "Left line", "Right line");
             SimulationWrapper.plotWithInclination(ax, rZ);
             hold(ax, "off");
         end
 
         % Plot the track curvature
-        function plotTrackCurvature(ax, track, withInclination)
+        function plotTrackCurvature(ax, track, withInclination, opts)
+            arguments
+                ax
+                track Track
+                withInclination (1,1) logical
+                opts.showTitle (1,1) logical = true
+            end
+
             [rX, rY, rZ] = track.getTrackLines();
 
             if ~withInclination
@@ -111,7 +127,9 @@ classdef SimulationWrapper
             K = [K K(1)];
 
             axis(ax, "equal"); axis(ax, "off");
-            title(ax, sprintf("Circuit: %s, Corner curvature", track.Name));
+            if opts.showTitle
+                title(ax, sprintf("Circuit: %s, Corner curvature", track.Name));
+            end
             patch(ax, [rX(:); NaN], [rY(:); NaN], [rZ(:); NaN], [K(:); NaN], ...
                 'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 2);
             colormap(ax, SimulationWrapper.getCurvatureColorMap());
@@ -273,10 +291,11 @@ classdef SimulationWrapper
             end
         end
 
-        % Curvature color map
+        % Curvature color map. Most corners are far below the maximum (one tight
+        % hairpin), so the colors change faster at the start of the scale.
         function cmap = getCurvatureColorMap()
             n = 256;
-            stops  = [0 0.40 0.65 0.85 1];
+            stops  = [0 0.10 0.22 0.45 1];
             colors = [0 1 0; 1 1 0; 1 0.5 0; 1 0 0; 0.5 0 0.5];
             cmap = interp1(stops, colors, linspace(0, 1, n));
         end
