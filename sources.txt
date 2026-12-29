@@ -43,3 +43,7 @@ https://en.wikipedia.org/wiki/Autoregressive_model
 Wind depends on the position and not on the time (frozen turbulence field)
 MathWorks, "Dryden Wind Turbulence Model (Continuous)"
 https://www.mathworks.com/help/aeroblks/drydenwindturbulencemodelcontinuous.html
+
+Lap time loss on wet tyres compared with slicks: 13.2 % on intermediates, about 23 % on full wets (only 2 driver records)
+B. Lathia, "How Much Slower Are F1 Cars in Rain?", Formula Dream, 18 August 2026
+https://www.formuladream.app/blog/f1-wet-weather-measured
