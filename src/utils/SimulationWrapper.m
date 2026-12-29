@@ -80,7 +80,7 @@ classdef SimulationWrapper
         end
     end
 
-    % Static methods for plotting track and curvature, which don't need a simulation
+    % Static methods for plotting into given axes, which don't need a simulation object
     methods(Static)
         % Plot the track lines
         function plotTrack(ax, track, withInclination, opts)
@@ -136,6 +136,39 @@ classdef SimulationWrapper
             cb = colorbar(ax);
             cb.Label.String = "Curvature (1/m)";
             SimulationWrapper.plotWithInclination(ax, rZ);
+        end
+
+        % Plot the final speed of several simulations on the same track, against the distance
+        %   results: one struct per simulation with speed (m/s) and lapTime (s), empty means the simulation was not run
+        %   names: name of each simulation (for legend)
+        function plotSpeedComparison(ax, track, results, names)
+            distance = SimulationWrapper.getDistance(track);
+
+            hold(ax, "on"); grid(ax, "on");
+
+            for n = 1:numel(results)
+                if isempty(results(n).speed)
+                    % empty simulation
+                    continue;
+                end
+
+                speed = [results(n).speed, results(n).speed(1)] * 3.6;
+                lapTime = Utils.formatLapTime(results(n).lapTime);
+
+                plot(ax, ...
+                    distance, ...
+                    speed, ...
+                    "LineWidth", 1.2, ...
+                    "SeriesIndex", n, ...
+                    "DisplayName", names(n) + " (" + lapTime + ")" ...
+                );
+            end
+
+            xlim(ax, [0 distance(end)]); ylim(ax, [0 inf]);
+            xlabel(ax, "Distance along the lap (m)");
+            ylabel(ax, "Speed (km/h)");
+            legend(ax, "Location", "southoutside", "Interpreter", "none");
+            hold(ax, "off");
         end
     end
 
@@ -283,6 +316,13 @@ classdef SimulationWrapper
     end
 
     methods(Static, Access = private)
+        % Distance (m) of each race line point from the start. The last value closes the lap.
+        function distance = getDistance(track)
+            % MiniSectorLength(n) goes from point n-1 to point n, so we shift it by one
+            sectors = [track.MiniSectorLength(2:end), track.MiniSectorLength(1)];
+            distance = [0, cumsum(sectors)];
+        end
+
         function plotWithInclination(ax, rZ)
             if any(rZ)
                 view(ax, 3);

@@ -18,6 +18,7 @@ classdef LapSimulatorGUI < handle
         % Plots
         TrackPlotAx                      % Axes for the track plot
         CurvaturePlotAx                  % Axes for the curvature plot
+        SpeedPlotAx                      % Axes for the speed curves
 
         % Run
         Simulations                      % Simulation settings
@@ -87,6 +88,7 @@ classdef LapSimulatorGUI < handle
 
             obj.TrackPlotAx = LapSimulatorGUI.createPlotTab(tabs, "Track");
             obj.CurvaturePlotAx = LapSimulatorGUI.createPlotTab(tabs, "Curvature");
+            obj.SpeedPlotAx = LapSimulatorGUI.createPlotTab(tabs, "Speed");
         end
     end
 
@@ -120,6 +122,29 @@ classdef LapSimulatorGUI < handle
                 obj.PlotWithInclination.Value, ...
                 showTitle = false ...
             );
+        end
+
+        % Plots the speed curves of the simulations that have results
+        function drawSpeedCurves(obj)
+            cla(obj.SpeedPlotAx, "reset");
+
+            if isempty([obj.Results.lapTime])
+                axis(obj.SpeedPlotAx, "off");
+                title(obj.SpeedPlotAx, "Run the simulations to see their speed curves");
+                return;
+            end
+
+            SimulationWrapper.plotSpeedComparison( ...
+                obj.SpeedPlotAx, ...
+                obj.Track, ...
+                obj.Results, ...
+                obj.getSimulationNames() ...
+            );
+        end
+
+        % Example: ["1: Simulation 1", "2: Low wing"]
+        function names = getSimulationNames(obj)
+            names = (1:numel(obj.Simulations)) + ": " + [obj.Simulations.name];
         end
 
         % Runs the selected simulations. The new results replace all the old ones.
@@ -179,6 +204,7 @@ classdef LapSimulatorGUI < handle
         function draw(obj)
             obj.drawSimulationGrid(); % draws simulation cards
             obj.updateRunButton(); % enables / disabled the run button depending on whether there's any simulations selected
+            obj.drawSpeedCurves(); % draws the speed curves of the simulations that have results
         end
 
         function updateRunButton(obj)
