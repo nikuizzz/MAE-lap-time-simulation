@@ -25,6 +25,8 @@ classdef SimulationWrapper
                 opts.showForwardPass (1,1) logical = false
                 opts.showBackwardPass (1,1) logical = false
                 opts.plotSpeedCurves (1,1) logical = false
+                opts.showWind (1,1) logical = false
+                opts.showWindVariation (1,1) logical = false % has effect only if showWind = true
                 opts.compareWithF1Data (1,1) logical = false
                 opts.plotWithInclination (1,1) logical = false
             end
@@ -63,6 +65,10 @@ classdef SimulationWrapper
 
             if opts.showBackwardPass
                 obj.plotSpeedPass(rX, rY, rZ, B, "Backward pass speed (km/h)");
+            end
+
+            if opts.showWind
+                obj.plotWind(rX, rY, opts.showWindVariation);
             end
 
             if opts.plotSpeedCurves
@@ -119,6 +125,65 @@ classdef SimulationWrapper
             cb = colorbar;
             cb.Label.String = "Speed (km/h)";
             obj.plotWithInclination(rZ);
+        end
+
+        % Plot the headwind against the track, with arrows for the wind.
+        % showVariation = true adds a second figure: the wind speed along the lap.
+        function plotWind(obj, rX, rY, showVariation)
+            track = obj.Simulation.Track;
+            weather = obj.Simulation.Weather;
+
+            if weather.WindSpeed == 0
+                warning("The wind speed is 0, there is no wind to plot.");
+                return;
+            end
+
+            [u, v] = weather.getWind(track);
+            h = weather.getHeadwind(track);
+
+            u = [u u(1)];
+            v = [v v(1)];
+            h = [h h(1)];
+            windSpeed = hypot(u, v);
+
+            % Figure 1: headwind map
+            figure; hold on; axis equal; axis off;
+            title(sprintf("Circuit: %s, Headwind acting on the car, with a %.1f m/s wind from %s", ...
+                track.Name, weather.WindSpeed, string(weather.WindDirection)));
+            patch([rX(:); NaN], [rY(:); NaN], [h(:); NaN], ...
+                'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 4);
+
+            colormap(SimulationWrapper.getWindColorMap());
+            clim([-1 1] * max(abs(h)));
+            cb = colorbar;
+            cb.Label.String = "Headwind (m/s), negative = tailwind";
+
+            % One arrow every 100 points, the longest is 6 % of the track size
+            i = 1:100:numel(u);
+            trackSize = max(max(rX) - min(rX), max(rY) - min(rY));
+            arrowScale = 0.06 * trackSize / max(windSpeed);
+            quiver(rX(i), rY(i), u(i) * arrowScale, v(i) * arrowScale, 0, 'black');
+            hold off;
+
+            % Figure 2: wind speed along the lap
+            if showVariation
+                d = linspace(0, sum(track.MiniSectorLength), numel(windSpeed));
+                largestChange = weather.WindSpeed * weather.WindVariation / 100;
+
+                figure; hold on; grid on;
+                plot(d, windSpeed, "LineWidth", 1.2);
+                yline(weather.WindSpeed, "--", "LineWidth", 1.2);
+                yline(weather.WindSpeed + [-1 1] * largestChange, ":", "LineWidth", 1.2);
+
+                xlim([0 d(end)]); ylim([0 1.2 * (weather.WindSpeed + largestChange)]);
+
+                title(sprintf("Circuit: %s, Wind speed along the lap (variation %.0f %%)", ...
+                    track.Name, weather.WindVariation));
+                legend("Wind speed", "Mean wind", "Limits of the variation", "Location", "southeast");
+                xlabel("Distance along the lap (m)");
+                ylabel("Wind speed (m/s)");
+                hold off;
+            end
         end
 
         function plotWithInclination(obj, rZ)
@@ -200,6 +265,14 @@ classdef SimulationWrapper
             n = 256;
             stops  = [0 0.40 0.65 0.85 1];
             colors = [0 1 0; 1 1 0; 1 0.5 0; 1 0 0; 0.5 0 0.5];
+            cmap = interp1(stops, colors, linspace(0, 1, n));
+        end
+
+        % Wind color map: blue = tailwind, grey = 0, red = headwind
+        function cmap = getWindColorMap()
+            n = 256;
+            stops  = [0 0.5 1];
+            colors = [0.13 0.40 0.67; 0.88 0.88 0.88; 0.70 0.09 0.17];
             cmap = interp1(stops, colors, linspace(0, 1, n));
         end
 
