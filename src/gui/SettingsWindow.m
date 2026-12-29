@@ -59,7 +59,7 @@ classdef SettingsWindow < handle
                 [nbRows, nbColumns] ...
                 );
             obj.Grid.RowHeight = repmat({"fit"}, 1, nbRows);
-            obj.Grid.RowHeight{nbRows - 1} = 40; % so there's padding above the summary text
+            obj.Grid.RowHeight{nbRows - 1} = "1x"; % align summary & close button to the bottom
 
             obj.PresetLists = gobjects(nbParameters, 1);
             obj.Spinners = gobjects(nbParameters, 1);
@@ -76,10 +76,10 @@ classdef SettingsWindow < handle
             % Close button
             closeButton = uibutton(...
                 obj.Grid, ...
-                "Text", "Close", ...
+                "Text", "Save", ...
                 "ButtonPushedFcn", @(~, ~) delete(obj.Figure) ...
                 );
-            closeButton.Layout.Column = 3;
+            closeButton.Layout.Column = [1 3];
         end
 
         % Creates the controls of parameter n.
