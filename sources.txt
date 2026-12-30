@@ -47,3 +47,11 @@ https://www.mathworks.com/help/aeroblks/drydenwindturbulencemodelcontinuous.html
 Lap time loss on wet tyres compared with slicks: 13.2 % on intermediates, about 23 % on full wets (only 2 driver records)
 B. Lathia, "How Much Slower Are F1 Cars in Rain?", Formula Dream, 18 August 2026
 https://www.formuladream.app/blog/f1-wet-weather-measured
+
+Change from slicks to intermediates at about 110-112 % of the dry lap time, intermediates on a dry track cost 5-6 s
+Pirelli, "When it's time to change from slick to wet tyres in Formula 1", 29 September 2020
+https://www.pirelli.com/global/en-ww/race/racingspot/formula-1/when-it-s-time-to-change-from-slick-to-wet-tyres-in-formula-1-52943/
+
+Change from intermediates to full wets at about 118 % of the dry lap time (M. Isola, Pirelli)
+R. Vording, "Why drivers rarely use F1 wet tyres", Autosport, 19 July 2025
+https://www.autosport.com/f1/news/Why-drivers-rarely-use-F1-wet-tyres/10743379/
