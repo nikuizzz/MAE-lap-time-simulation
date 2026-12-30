@@ -3,11 +3,12 @@ Toolboxes: Curve Fitting Toolbox
 
 The code has to be run from the src folder.
 
-There are three files that can be ran: app.m, main.m and validation.m
+There are four files that can be run: app.m, main.m, validation.m and studies.m
 
 app.m : main GUI
 main.m : runs one simulation without the application
 validation.m : compares the simulation with F1 data on all the tracks defined in the track list.
+studies.m : effect of the rear wing, the air density, the wind and the rain on the lap time (figures 6 and 7, tables 4 and 5 of the report). Takes about 8 minutes.
 
 
 FOLDERS
