@@ -1,7 +1,8 @@
 clear; clc; close all;
+addpath("model", "utils");
 
 track = Track("Spa");
-vehicle = buildSimulationVehicle(733, 695e3, 1.8);     % mass (kg), power (W), tyre friction coefficient
+vehicle = buildSimulationVehicle(733, 695, 1.8);     % mass (kg), power (kW), tyre friction coefficient
 % temperature (°C), air pressure (hPa), humidity (%), wind speed (m/s), wind direction, wind variation (%)
 weather = Weather(15, track.AirPressure, 0, 3, WindDirection.North, 50);
 simulation = SimulationWrapper(Simulation(track, vehicle, weather));
