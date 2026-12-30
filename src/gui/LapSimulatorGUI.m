@@ -2,6 +2,7 @@
 classdef LapSimulatorGUI < handle
     properties (Constant)
         TrackFile = "..\data\track\altitude.csv"
+        CornerFile = "..\data\track\corners.csv"
         MaxSimulations = 3
     end
 
@@ -14,6 +15,8 @@ classdef LapSimulatorGUI < handle
         SimulationGrid                   % Contains one card per simulation
         Track                            % Selected track
         PlotWithInclination              % Tick box to show the track in 3D
+        CornerTable                      % Content of CornerFile, one row per corner
+        ShowCorners                      % Tick box to show the corner names on the plots
 
         % Plots
         TrackPlotAx                      % Axes for the track plot
@@ -32,6 +35,7 @@ classdef LapSimulatorGUI < handle
         function obj = LapSimulatorGUI()
             obj.TrackTable = readtable(obj.TrackFile, "TextType", "string");
             obj.TrackPressure = obj.TrackTable.pressure_hPa(1);
+            obj.CornerTable = readtable(obj.CornerFile, "TextType", "string");
 
             obj.drawUI();
 
@@ -67,12 +71,15 @@ classdef LapSimulatorGUI < handle
 
             obj.drawResultsPanel(uipanel(mainGrid, "Title", "Results"));
 
-            trackGrid = uigridlayout(uipanel(inputGrid, "Title", "Track"), [2 1]);
+            trackGrid = uigridlayout(uipanel(inputGrid, "Title", "Track"), [2 2]);
             trackGrid.RowHeight = {"fit", "fit"};
             obj.TrackList = uidropdown(trackGrid, "Items", obj.TrackTable.name, ...
                 "ValueChangedFcn", @(~, ~) obj.changeTrack());
+            obj.TrackList.Layout.Column = [1 2];
             obj.PlotWithInclination = uicheckbox(trackGrid, "Text", "Plot with inclination", ...
                 "ValueChangedFcn", @(~, ~) obj.drawTrack());
+            obj.ShowCorners = uicheckbox(trackGrid, "Text", "Show corner names", ...
+                "ValueChangedFcn", @(~, ~) obj.drawPlots());
 
             obj.SimulationGrid = uigridlayout(inputGrid, [obj.MaxSimulations 1]);
             obj.SimulationGrid.RowHeight = repmat({"fit"}, 1, obj.MaxSimulations);
@@ -104,6 +111,18 @@ classdef LapSimulatorGUI < handle
             close(dialog);
         end
 
+        % Draws the plots with corners again, without running the simulations
+        function drawPlots(obj)
+            obj.drawTrack();
+            obj.drawSpeedCurves();
+        end
+
+        % Corners of the selected track, or an empty table if the tick box is off
+        function corners = getShownCorners(obj)
+            isShown = obj.CornerTable.track == obj.Track.Name & obj.ShowCorners.Value;
+            corners = obj.CornerTable(isShown, :);
+        end
+
         function drawTrack(obj)
             % Resettings plots
             cla(obj.TrackPlotAx, "reset");
@@ -122,6 +141,11 @@ classdef LapSimulatorGUI < handle
                 obj.PlotWithInclination.Value, ...
                 showTitle = false ...
             );
+
+            % Corner names
+            for ax = [obj.TrackPlotAx, obj.CurvaturePlotAx]
+                SimulationWrapper.addCornerNames(ax, obj.Track, obj.getShownCorners(), obj.PlotWithInclination.Value);
+            end
         end
 
         % Plots the speed curves of the simulations that have results
@@ -140,6 +164,7 @@ classdef LapSimulatorGUI < handle
                 obj.Results, ...
                 obj.getSimulationNames() ...
             );
+            SimulationWrapper.addCornerLines(obj.SpeedPlotAx, obj.getShownCorners());
         end
 
         % Example: ["1: Simulation 1", "2: Low wing"]

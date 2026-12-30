@@ -170,6 +170,53 @@ classdef SimulationWrapper
             legend(ax, "Location", "southoutside", "Interpreter", "none");
             hold(ax, "off");
         end
+
+        % Add a vertical line for each corner to a plot against the distance
+        %   corners: table with number, name and distance_m, one row per corner
+        function addCornerLines(ax, corners, opts)
+            arguments
+                ax
+                corners table
+                opts.showNames (1,1) logical = true
+            end
+
+            labels = SimulationWrapper.getCornerLabels(corners);
+
+            for n = 1:height(corners)
+                line = xline(ax, corners.distance_m(n), ":", "HandleVisibility", "off"); % "off" = not in the legend
+                if opts.showNames
+                    line.Label = labels(n);
+                    line.FontSize = 8;
+                    line.Interpreter = "none";
+
+                    % Names alternate between top and bottom, otherwise those of a chicane overlap
+                    if mod(n, 2) == 0
+                        line.LabelVerticalAlignment = "bottom";
+                    end
+                end
+            end
+        end
+
+        % Add a dot and the name of each corner to a track map
+        %   corners: table with number, name and distance_m, one row per corner
+        function addCornerNames(ax, track, corners, withInclination)
+            [rX, rY, rZ] = track.getTrackLines();
+
+            if ~withInclination
+                rZ = rZ .* 0;
+            end
+
+            distance = SimulationWrapper.getDistance(track);
+            labels = SimulationWrapper.getCornerLabels(corners);
+
+            hold(ax, "on");
+            for n = 1:height(corners)
+                [~, i] = min(abs(distance - corners.distance_m(n))); % closest race line point
+                plot3(ax, rX(i), rY(i), rZ(i), "k.", "MarkerSize", 10, "HandleVisibility", "off");
+                text(ax, rX(i), rY(i), rZ(i), "  " + labels(n), "FontSize", 8, "Interpreter", "none");
+            end
+            hold(ax, "off");
+        end
     end
 
     methods(Access = private)
@@ -321,6 +368,13 @@ classdef SimulationWrapper
             % MiniSectorLength(n) goes from point n-1 to point n, so we shift it by one
             sectors = [track.MiniSectorLength(2:end), track.MiniSectorLength(1)];
             distance = [0, cumsum(sectors)];
+        end
+
+        % Example: ["T1 La Source", "T2 Eau Rouge", "T5"]. Not every corner has a name.
+        function labels = getCornerLabels(corners)
+            names = corners.name;
+            names(ismissing(names)) = "";
+            labels = strip("T" + corners.number + " " + names);
         end
 
         function plotWithInclination(ax, rZ)
