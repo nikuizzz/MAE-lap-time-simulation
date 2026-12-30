@@ -1,0 +1,975 @@
+% Final work report
+
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{url}
+\usepackage[section]{placeins}   % figures never float past the start of the next section
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage[margin=2cm]{geometry}
+
+% MATLAB code excerpts
+\lstset{language=Matlab, basicstyle=\ttfamily\small, columns=fullflexible,
+        keepspaces=true, frame=single, breaklines=true, xleftmargin=1em, xrightmargin=1em,
+        aboveskip=0.6em, belowskip=0.6em}
+
+% Text still to be filled in before uploading
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+
+% New or changed text since the draft (to show it in blue: \textcolor{blue}{#1}).
+\newcommand{\new}[1]{#1}
+
+% Colours of the differences in the lap time table
+\newcommand{\faster}[1]{\textcolor{green!55!black}{#1}}
+\newcommand{\slower}[1]{\textcolor{red!85!black}{#1}}
+
+% Empty frame for a missing screenshot: \placeholder{height}{text}
+\newcommand{\compactlist}{\setlength{\itemsep}{0.15em}\setlength{\parskip}{0pt}}   % less space between items
+\newcommand{\placeholder}[2]{\fbox{\parbox[c][#1][c]{0.94\linewidth}{\centering\todo{#2}}}}
+
+\graphicspath{{images/}}
+
+% Let figures share a page with text instead of getting a page of their own
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+
+\parindent0pt
+\parskip0.5em
+
+% Less white space around figures, tables and equations
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{6pt}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{5pt plus 2pt minus 2pt}\setlength{\belowdisplayskip}{5pt plus 2pt minus 2pt}%
+  \setlength{\abovedisplayshortskip}{2pt plus 2pt}\setlength{\belowdisplayshortskip}{4pt plus 2pt minus 2pt}}
+
+\begin{document}
+
+{\small MAE Final Work Report \hfill Name: Nikita Ziuzin}
+
+\hrule
+\medskip
+
+\begin{center}
+{\Large\bf Lap Time Simulation of a Formula 1 Car in MATLAB:\\[0.3ex]
+Optimising Vehicle Setup for a Given Track and Weather}
+\end{center}
+
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+
+In Formula~1, the performance of a car on a given track does not only depend on its driver, but
+also on its setup (aerodynamics, engine, tyres) and on the weather conditions. As the teams cannot
+test every possible setup on the actual track, they rely on lap time simulations to predict how a
+change of setup would affect the lap time before the car ever drives on the circuit.
+
+The goal of this project is to build such a lap time simulation in MATLAB. In order to do that, we
+will be modelling an F1 car, mapping the circuits from a racetrack database and computing the speed
+of the car at every point of the track. Once the simulation is working, we will be able to compare
+different car setups on the same track and in the same weather conditions, and see which one gives
+the shortest lap time. \new{We also want to see how much the weather itself changes the lap time, and to
+do all of this from an application with a graphical user interface (GUI).}
+
+\new{The} report is organised as follows. Section~\ref{sec:theory} explains the physical
+principles and formulas behind our simulation, as well as its current limitations.
+Section~\ref{sec:track} describes how we obtain the race line and its curvature from the racetrack
+database\new{, and the elevation of the track}. Section~\ref{sec:vmax} computes the speed profile of the car around the track and
+Section~\ref{sec:results} compares our simulated lap times and speed curves with the actual 2018 F1
+data\new{, then studies the effect of the rear wing, the air density, the wind and the rain. Finally,
+Section~\ref{sec:app} presents the application and Section~\ref{sec:conclusion} gives our conclusions}.
+
+\section{Theoretical background}
+\label{sec:theory}
+
+\subsection{Principles of lap time simulation}
+
+To better understand the following physical principles and formulas, we have to first define what a
+lap time simulation is. Its main goal is to compute the shortest amount of time a given car can take
+to drive around a given track. In order to do that, the car always has to be on the edge of its
+physical limits (grip, acceleration, braking) without ever exceeding them.
+
+Simulating a lap becomes a matter of knowing how fast the car can drive through each portion of the
+track, and then computing the total travel time:
+\begin{equation}
+T \approx \sum_i \frac{\Delta s_i}{v_i} ,
+\label{eq:laptime}
+\end{equation}
+with $\Delta s_i$ the length of mini-sector $i$ and $v_i$ the speed of the car on that
+mini-sector, given by the speed profile (Section~\ref{sec:speed-profile}).
+
+\subsection{Vehicle model}
+\label{sec:vehicle}
+
+The vehicle is modelled as a point mass that is subject to its engine power $P$ (assumed constant), a drivetrain
+efficiency $\eta$, a mass $m$ \new{(car, driver and fuel)}, a friction coefficient $\mu$ (tyre grip limit, \new{which depends on
+the tyre and on the track condition, Section~\ref{sec:tyres}}), a drag coefficient $C_d$ and a lift coefficient $C_l$ (negative lift is downforce, so $C_l < 0$),
+both defined with respect to a reference area $A$, the air density $\rho$ and the gravitational
+acceleration $g = 9.81~\text{m/s}^2$. Since the aerodynamic forces only depend on the products
+$C_dA$ and $C_lA$, these products are the values given below.
+
+\begin{table}[htb]
+\centering
+\begin{tabular}{@{}llr@{}}
+\toprule
+Parameter & Symbol & Value \\
+\midrule
+Mass (with driver, without fuel) & \new{$m_{\text{car}}$} & 733 kg \\
+\new{Fuel load} & \new{$m_{\text{fuel}}$} & \new{2.5 kg} \\
+Engine power & $P$ & 575 kW + 120 kW (electric) $=$ 695 kW \\
+Drivetrain efficiency & $\eta$ & 0.96 \\
+Friction coefficient \new{(soft tyres, dry track)} & $\mu$ & 1.8 \\
+Drag coefficient $\times$ reference area & $C_dA$ & 1.56 m$^2$ \new{(rear wing: 0.317)} \\
+Lift coefficient $\times$ reference area & $C_lA$ & $-4.88$ m$^2$ \new{(rear wing: $-1.342$)} \\
+Air density & $\rho$ & \new{from the weather (Section~\ref{sec:weather})} \\
+Gravitational acceleration & $g$ & 9.81 m/s$^2$ \\
+\bottomrule
+\end{tabular}
+\caption{Base values of the vehicle model.}
+\label{tab:car}
+\end{table}
+
+The values in Table~\ref{tab:car} are assumed / taken from the TUMFTM lap time simulation
+F1 model~\cite{tumftm_laptime}, which describes an F1 car from around 2017--2018. \new{The mass is also the
+minimum weight of the 2018 regulations~\cite{fia_tech}. The fuel load (one flying lap) and the friction coefficient
+are our assumptions.}
+
+\new{To compare different setups, we split the car into two parts: the rear wing, which the user can change, and the rest of
+the car (front wing, body and floor). The rear wing level $w$ is the downforce of the rear wing compared with the
+base car ($w = 1$, or 100~\%):}
+\begin{equation}
+\new{C_lA = C_lA_{\text{rest}} + w\, C_lA_{\text{wing}}, \qquad
+C_dA = C_dA_{\text{rest}} + w^2\, C_dA_{\text{wing}}.}
+\label{eq:wing}
+\end{equation}
+\new{In our model, the drag that the wing makes grows with the square of its downforce~\cite{nasa_drag}, so half
+the wing only gives a quarter of the drag. The TUMFTM model only contains $C_lA$ and $C_dA$ for the whole car. The share of the rear
+wing (27.5~\% of the downforce and 20.3~\% of the drag) comes from a flow simulation (CFD) of a 2017 F1
+car~\cite{ravelli}. We assume that these shares are also valid for our car.}
+
+\subsection{Maximum mini-sector speed}
+\label{sec:vmax-speed}
+
+Since the car is a point mass (one grip coefficient for the whole car, no load transfer), the maximum
+speed at which a mini-sector of radius $r$ can be taken without aerodynamics is reached when the
+cornering force needed equals the grip available:
+\begin{equation}
+\frac{m v^2}{r} = \mu\, m g
+\quad\Longrightarrow\quad
+v_{\max} = \sqrt{\mu\, g\, r}.
+\label{eq:vmax-noaero}
+\end{equation}
+
+When taking into account the aerodynamics (downforce), the normal load $N = m g$ becomes
+$N = m g - F_L$ where $F_L = \tfrac12 \rho\, C_lA\, v^2$ is the lift force (negative for downforce,
+so subtracting it adds the downforce to the weight). This gives us the following equation:
+\begin{equation}
+\frac{m v^2}{r} = \mu \left( m g - \tfrac12 \rho\, C_lA\, v^2 \right).
+\label{eq:vmax-downforce}
+\end{equation}
+While cornering, the tyres must also overcome the drag $F_D = \tfrac12 \rho\, C_dA\, v^2$:
+\begin{equation}
+\sqrt{\left(\frac{m v^2}{r}\right)^2 + \left(\tfrac12 \rho\, C_dA\, v^2\right)^2}
+= \mu \left( m g - \tfrac12 \rho\, C_lA\, v^2 \right),
+\label{eq:vmax-balance}
+\end{equation}
+which, solved for $v$, gives the maximum mini-sector speed:
+\begin{equation}
+v_{\max}^2 = \frac{\mu\, m g}{\sqrt{\left(m/r\right)^2 + \left(\tfrac12 \rho\, C_dA\right)^2} + \tfrac12 \mu\, \rho\, C_lA} .
+\label{eq:vmax}
+\end{equation}
+These equations are adapted from Hakewill~\cite{hakewill}. \new{On a slope of angle $\theta$
+(Section~\ref{sec:elevation}), only the part $m g \cos\theta$ of the weight presses the car on the track, so we use it
+instead of $m g$.}
+
+The higher the radius of the corner, the more speed the car can carry through the corner. For
+straights, the radius is infinite ($1/r = 0$) and, with the downforce of our car, the denominator
+of Equation~\ref{eq:vmax} becomes negative, which results in $v = \infty$, as $v$ is not yet capped
+by any top speed, nor does it follow the car's actual ability to accelerate / decelerate.
+
+\subsection{Speed profile}
+\label{sec:speed-profile}
+
+The next step is obtaining the speed profile of the car, i.e.\ the actual speed of the car while
+driving around the track, taking into account its ability to accelerate and decelerate. To obtain
+it, we will have to do a forward and a backward pass:
+\begin{equation}
+v_{i+1} \le \sqrt{v_i^2 + 2 a_i\, \Delta s_i},
+\label{eq:forward}
+\end{equation}
+\begin{equation}
+v_i \le \sqrt{v_{i+1}^2 + 2 d_i\, \Delta s_i}.
+\label{eq:backward}
+\end{equation}
+
+The forward pass (Equation~\ref{eq:forward}) gives us the speed $v_{i+1}$ at the exit of a
+mini-sector given its length, the current entry speed $v_i$ and the
+available acceleration $a_i$, always capped to the maximum mini-sector speed from
+Section~\ref{sec:vmax-speed} (Equation~\ref{eq:vmax}).
+
+The backward pass (Equation~\ref{eq:backward}) corrects the speeds obtained by the forward pass by
+adjusting the entry speed $v_i$ of a mini-sector so that the car would have had the time to
+decelerate to the known exit speed $v_{i+1}$, based on its ability to decelerate $d_i$ during that
+mini-sector.
+
+\subsection{Acceleration}
+\label{sec:acceleration}
+
+A car's acceleration is limited by its engine (the engine delivers its maximum power), its tyres (no
+more grip to give) and the drag force.
+
+For simplicity we assume that our engine delivers a constant power at any speed. The force available at the wheels can therefore be
+modelled as
+\begin{equation}
+F = \frac{\eta\, P}{v}.
+\label{eq:engine-force}
+\end{equation}
+
+The grip that remains for accelerating follows from the friction circle: the force used for
+cornering, $F_y$, and the force along the track (accelerating / decelerating), $F_x$, are perpendicular, and their combination
+cannot exceed the total available grip force $F_{\text{total}}$, i.e.\
+$\sqrt{F_x^2 + F_y^2} \le F_{\text{total}}$. With
+\begin{equation}
+F_y = m\, v^2\, |\kappa|, \qquad
+F_{\text{total}} = \mu \left( m g \new{\,\cos\theta} - \tfrac12 \rho\, C_lA\, v^2 \right),
+\label{eq:grip-forces}
+\end{equation}
+the grip left along the track is
+\begin{equation}
+F_{\text{grip}} = \sqrt{\max\!\left(0,\ F_{\text{total}}^2 - F_y^2\right)},
+\label{eq:grip-left}
+\end{equation}
+with $\kappa$ the curvature of the mini-sector \new{and $\theta$ its slope angle (positive uphill)}.
+
+Considering $a = F/m$\new{,} the drag force $F_D = \tfrac12 \rho\, C_dA\, v^2$ \new{and the part of the weight that pulls the
+car back when it goes uphill, $m g \sin\theta$}, our final equation for
+the available acceleration is:
+\begin{equation}
+a = \frac{\min\!\left(F,\ F_{\text{grip}}\right) - F_D \new{{}- m g \sin\theta}}{m} .
+\label{eq:acceleration}
+\end{equation}
+
+\subsection{Deceleration}
+\label{sec:deceleration}
+
+A car's deceleration is limited by the braking force of its brakes and the remaining grip of the
+tyres. Compared to the acceleration, here drag helps us to decelerate\new{, and so does an uphill slope}.
+
+For simplicity we assume that the brakes are never the limiting factor and can always lock up the wheels. The available
+braking force is therefore only limited by the available grip $F_{\text{grip}}$
+(Equation~\ref{eq:grip-left}).
+
+The total decelerative force becomes
+\begin{equation}
+F_{\text{dec}} = F_{\text{grip}} + F_D \new{{}+ m g \sin\theta}
+\label{eq:decel-force}
+\end{equation}
+and the available deceleration is
+\begin{equation}
+d = \frac{F_{\text{dec}}}{m} .
+\label{eq:deceleration}
+\end{equation}
+
+\subsection{\new{Weather}}
+\label{sec:weather}
+
+\new{In our model, the weather is the air density, the wind and the rain. The air density and the wind change the drag and the
+downforce, and the rain changes the grip of the tyres.}
+
+\subsubsection{\new{Air density}}
+
+\new{The air density depends on the temperature, the air pressure $p$ and the pressure $p_v$ of the water vapour in the air~\cite{air_density}.
+We calculate $p_v$ with the Tetens equation~\cite{tetens}:}
+\begin{equation}
+\new{\rho = \frac{p - p_v}{R_d\, T} + \frac{p_v}{R_v\, T}, \qquad
+p_v = \varphi \cdot 610.78 \cdot \exp\!\left(\frac{17.27\, t}{t + 237.3}\right),}
+\label{eq:density}
+\end{equation}
+\new{with $T$ the temperature in K and $t$ in $^\circ$C, $\varphi$ the relative humidity (0 to 1), the pressures in Pa,
+$R_d = 287.058$ and $R_v = 461.495~\text{J/(kg\,K)}$. At
+15~$^\circ$C and with dry air, the density goes from 1.167~kg/m$^3$ (Spa) to 1.224~kg/m$^3$ (Shanghai), because the air pressure
+depends on the altitude of the track (Section~\ref{sec:elevation}).}
+
+\subsubsection{\new{Wind}}
+
+\new{The wind has a speed $W$ and a direction $\beta$ it comes from ($0^\circ$ = north, $90^\circ$ = east). This gives its
+components towards the east and the north~\cite{ncar_wind}, and then the headwind $h$ for the car:}
+\begin{equation}
+\new{W_x = -W \sin\beta, \qquad W_y = -W \cos\beta, \qquad h = -\left(W_x\, t_x + W_y\, t_y\right),}
+\label{eq:wind}
+\end{equation}
+\new{with $(t_x, t_y)$ the normalised driving direction. The headwind is positive when the wind blows against the
+car and negative for a tailwind. Drag and downforce depend on the speed of the air around the car, so we use $v + h$ instead
+of $v$ in $F_D$ and $F_L$. There is
+one problem with Equation~\ref{eq:vmax}: it gives us $v$, but with wind we already need $v$ to know $v + h$. So we first calculate
+$v$ without wind. Then we use this $v$ in $v + h$, calculate a new $v$, and repeat this 5 times.}
+
+\new{The wind can also change along the track. We assume that every position of the track has its own wind speed and
+wind direction. To get them, we add a random change to the wind, in which each value keeps most of the
+previous one (autoregressive model~\cite{ar1}). The distance over which the wind stays similar (100~m) is our assumption.}
+
+\new{Our wind does not depend on the elevation, the vegetation or the buildings, which could create currents of wind. For the wind, we
+assume a flat track with no infrastructure around it.}
+
+\subsubsection{\new{Rain}}
+\label{sec:tyres}
+
+\new{The friction coefficient $\mu$ is the value of the tyre on a dry track, multiplied by the part of the grip that is left
+in the chosen track condition (Table~\ref{tab:tyres}).}
+
+\begin{table}[!htb]
+\centering
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\new{Tyres} & \new{$\mu$ (dry track)} & \new{Dry} & \new{Damp} & \new{Wet} & \new{Heavy rain} \\
+\midrule
+\new{Soft / Medium / Hard} & \new{1.80 / 1.77 / 1.74} & \new{1} & \new{0.88} & \new{0.65} & \new{0.30} \\
+\new{Intermediate}         & \new{1.52}               & \new{1} & \new{0.95} & \new{0.86} & \new{0.72} \\
+\new{Full wet}             & \new{1.44}               & \new{1} & \new{0.97} & \new{0.90} & \new{0.79} \\
+\bottomrule
+\end{tabular}
+\caption{\new{Friction coefficient of the tyres on a dry track, and part of it that is left in each track condition.}}
+\label{tab:tyres}
+\end{table}
+
+\new{Teams change from slicks (dry tyres) to intermediates when a lap takes 110 to 112~\% of the dry lap time~\cite{pirelli}, and from
+intermediates to full wets at about 118~\%~\cite{isola}. On full wets, a lap is about 23~\% slower than on slicks~\cite{formuladream}
+(a value from only two driver records), which we use for the heavy rain. The values of Table~\ref{tab:tyres} are fitted to these
+percentages and to the friction coefficient of 1.8 that we assumed for the soft tyre on a dry track.}
+
+\new{The soft, medium and hard tyres lose grip with the same ratio, whether the track is damp, wet or in heavy rain. The four track
+conditions and the dry values of the medium and hard tyres are our assumptions.}
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+\new{We} are assuming the following limitations:
+
+\begin{itemize}
+\compactlist
+\item The engine power is constant and has no power / torque curve yet (no gears, no gear shifts).
+\item The normal load is only subject to the weight\new{, the slope of the track} and the downforce. In a bicycle model (or more advanced ones), it is redistributed between
+      the tyres by load transfer when braking, accelerating and cornering.
+\item The friction coefficient $\mu$ is constant \new{during the lap}. In reality, it decreases when the load on a tyre
+      increases. Tyre temperature, tyre wear and the track \new{temperature} also modify it, but they \new{are not} modelled in this project.
+\item \new{A wet track only means less grip: there is no water, no spray, no puddles and the track does not dry.}
+\item The car is rear-wheel drive, but the point-mass model lets all four tyres transmit the
+      engine force, which overestimates the acceleration out of slow corners.
+\item The track \new{has no banking}, the air density is constant \new{during the lap, the side wind is ignored} and there is
+      no rolling resistance.
+\item \new{The fuel load is constant during the lap.}
+\end{itemize}
+
+\section{Track processing}
+\label{sec:track}
+
+\subsection{Track mapping}
+\label{sec:track-mapping}
+
+We are using the TUMFTM racetrack database~\cite{tumftm_tracks} to obtain the necessary mapping
+information about several circuit coordinates. For each circuit it includes two CSV files, one storing the
+actual race line with $X$ and $Y$ coordinates. The second file, the track
+file, gives us the centre line of the track plus the widths on the left and on the right.
+
+With this information we can easily plot each circuit that is present in the racetrack database.
+\new{Our project contains 8 of them: Austin, Catalunya, Monza, Shanghai, Silverstone, Spa, Suzuka and Zandvoort.}
+We will be using the Barcelona-Catalunya track \new{as the example in this section and the next one} (Figure~\ref{fig:track}).
+
+All of the simulations will be using the racing line as the trajectory. Originally, the $XY$ points
+coming from the database are spaced about 5~m apart. We are going to use interpolation to reduce
+this distance \new{to about 1.25~m}, hence reducing the error coming from assuming that the speed / acceleration /
+deceleration of our car is constant through a mini-sector (Sections~\ref{sec:vmax-speed},
+\ref{sec:acceleration} and~\ref{sec:deceleration}).
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}[b]{0.27\textwidth}
+\centering
+\includegraphics[height=4.4cm]{plot_track.png}
+\caption{Whole circuit.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.33\textwidth}
+\centering
+\includegraphics[height=4.4cm]{plot_track_zoomed.png}
+\caption{Zoom on \new{the last corners}.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.36\textwidth}
+\centering
+\includegraphics[height=4.4cm]{plot_corner_curvature.png}
+\caption{\new{Curvature of the race line.}}
+\label{fig:curvature}
+\end{subfigure}
+\caption{Catalunya circuit plotted from the TUMFTM racetrack database: race line\new{,} left and right
+track borders \new{and curvature (m$^{-1}$)}.}
+\label{fig:track}
+\end{figure}
+
+\subsection{Track curvature}
+\label{sec:curvature}
+
+In order to calculate $v_{\max}$ (Equation~\ref{eq:vmax}), we have to compute the curvature
+$\kappa = 1/r$ of each mini-sector $i$. We will be using the Menger curvature
+formula~\cite{menger,hakewill} that allows us to compute the curvature out of three $XY$ points. 
+We noted them $A$, $B$ and $C$, 
+$A$ being the start of the previous mini-sector,
+$B$ being the end of the previous mini-sector / start of the current mini-sector and 
+$C$ being the end of the current mini-sector / start of the next mini-sector.
+
+Figure~\ref{fig:curvature} shows the curvature obtained from the Menger curvature formula applied to
+all of the mini-sectors of Barcelona-Catalunya.
+
+\subsection{\new{Elevation}}
+\label{sec:elevation}
+
+\new{The racetrack database~\cite{tumftm_tracks} does not contain the height of the tracks. It was therefore modified with a Python script
+that uses the position data of FastF1~\cite{fastf1} to get the elevation of each circuit at every point of the track. The heights are
+based on the fastest qualifying laps of the drivers, and averaged.}
+
+\new{We assume that the tracks have no banking, so each point of the race line has the height of the closest point of the centre
+line.}
+
+\new{The slope angle of a mini-sector, used in the normal load (Equation~\ref{eq:grip-forces}), is then
+$\theta = \arctan(\Delta z / \Delta s)$, with $\Delta z$ the difference in height between its end and its start.}
+
+\new{Figure~\ref{fig:elevation} shows the height along the lap for four of our circuits, and the track of Spa in 3D.}
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}[b]{0.52\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_height.png}
+\caption{\new{Height along the lap. The lowest point of each circuit is at 0~m.}}
+\label{fig:height}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.45\textwidth}
+\centering
+% Put the 3D plot of Spa in images/plot_track_3d_spa.png: it then replaces the empty frame by itself
+\IfFileExists{images/plot_track_3d_spa.png}%
+  {\parbox[c][4.6cm][c]{\textwidth}{\centering\includegraphics[width=\textwidth,height=4.6cm,keepaspectratio]{plot_track_3d_spa.png}}}%
+  {\placeholder{4.2cm}{3D plot of Spa: images/plot\_track\_3d\_spa.png}}
+\caption{\new{Track of Spa in 3D. The heights are drawn 1.5 times bigger.}}
+\label{fig:spa-3d}
+\end{subfigure}
+\caption{\new{Elevation of the circuits.}}
+\label{fig:elevation}
+\end{figure}
+
+\new{For the air pressure, we need the altitude of each circuit above sea level. We computed it as the average elevation of points
+along the circuit~\cite{f1_circuits,srtm}. The default pressure of a circuit is the calculated standard pressure at this
+altitude~\cite{air_density}.}
+
+\section{Speed profile}
+\label{sec:vmax}
+
+\subsection{Maximum speed}
+\label{sec:max-speed}
+
+Now that we have the race line and we have calculated the track curvature at any point of the
+track, we can apply Equation~\ref{eq:vmax} to compute the theoretical maximum speed at each point
+of our circuit.
+
+As we have previously explained in the theoretical background, the values of speed obtained on straights are infinitely high as they
+are not capped by a maximum speed or influenced by the car's ability to accelerate and brake. Thus, the values that we see in Figure~\ref{fig:vmax}
+are jumping from actual maximum speed values (red, pink, purple) to infinitely high (yellow). This will be fixed by the forward pass.
+
+\subsection{Forward pass}
+\label{sec:forward-pass}
+
+The forward pass (Equation~\ref{eq:forward}) goes through the mini-sectors in the driving order: the
+car accelerates as much as possible for each mini-sector while being capped by the maximum mini-sector speed computed in Section~\ref{sec:max-speed} (Equation~\ref{eq:vmax}). 
+As the backward pass has not yet modelled the car's ability to decelerate, the speeds drop abruptly when the car reaches a corner.
+
+The lap is simulated twice: the first lap starts from rest ($v_0 = 0$~km/h),
+and the second lap (the flying lap, shown in Figure~\ref{fig:forward}) starts at the speed reached at the end of the first one.
+
+\subsection{Backward pass}
+\label{sec:backward-pass}
+
+The backward pass (Equation~\ref{eq:backward}) goes through the mini-sectors in reverse order and
+lowers the speeds of the forward pass, so that the car can brake in time for each corner. We see the braking
+zones appear before every corner (Figure~\ref{fig:backward}). The result of the backward pass is
+the final speed profile of the car.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}[b]{0.32\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_max_speed.png}
+\caption{\new{Maximum speed.}}
+\label{fig:vmax}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_forward_pass.png}
+\caption{\new{Forward pass (flying lap).}}
+\label{fig:forward}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_backward_pass.png}
+\caption{\new{Backward pass (final).}}
+\label{fig:backward}
+\end{subfigure}
+\caption{\new{Speed on the Catalunya circuit after each step. The maximum speed has a display cap at 400~km/h.}}
+\label{fig:passes}
+\end{figure}
+
+Figure~\ref{fig:speed-profile} shows the three steps against the distance along the lap: the
+maximum cornering speed (grip limit), the forward pass (grip limit, acceleration limit), which follows it in the
+corners and accelerates on the straights, and the backward pass (grip limit,  acceleration limit, braking limit), 
+which adds the braking zones before each corner.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.85\textwidth]{plot_speed_profile.png}
+\caption{Speed profile of every pass for a flying lap around Catalunya \new{(lap time 1:15.908)}.}
+\label{fig:speed-profile}
+\end{figure}
+
+\FloatBarrier
+
+\section{Results}
+\label{sec:results}
+
+We are going to compare the values obtained by our simulations with the actual F1 data for the same regulations (2017--2018).
+
+We will first compare the lap times and then compare the speed curves. \new{After that, we will change the rear wing, the air
+density, the wind and the track condition, to see what they do to the lap time.}
+
+\subsection{Validation data}
+
+The reference data that we compare our simulation against is the fastest lap of the 2018 qualifying session, for each circuit.
+\new{For Monza, Spa, Silverstone, Suzuka and Shanghai, it} is exported into .mat files with a Python script using FastF1~\cite{fastf1} telemetry.
+\new{The lap of Catalunya comes from TracingInsights~\cite{tracinginsights}.}
+All six laps were driven on dry tyres, so we suppose that the track was dry. The simulation car setup will not be changed as we do not have
+the information about the actual setups that F1 teams run during the qualifying (some circuits may use a downforce setup, others may prioritise speed).
+This \new{has} an effect on the comparison results\new{, as Section~\ref{sec:wing} will show.}
+
+\new{All the simulations of this section use the base car of Table~\ref{tab:car} at 15~$^\circ$C, with dry air, the standard pressure of the
+track and no wind, unless something else is stated. We do not know the weather and the fuel load of the real laps.}
+
+\subsection{Lap times}
+\label{sec:lap-times}
+
+\begin{table}[!htb]
+\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Circuit & Real (2018 Q) & Simulated & Difference & Difference (\%) \\
+\midrule
+Catalunya         & 1:16.173 & \new{1:15.908} & \faster{$-0.265$ s} & \faster{$-0.3$} \\
+Monza             & 1:19.119 & \new{1:20.433} & \slower{$+1.314$ s} & \slower{$+1.7$} \\
+Spa-Francorchamps & 1:41.501 & \new{1:41.506} & \slower{$+0.005$ s} & \slower{$+0.0$} \\
+Silverstone       & 1:25.892 & \new{1:24.840} & \faster{$-1.052$ s} & \faster{$-1.2$} \\
+Suzuka            & 1:27.760 & \new{1:25.174} & \faster{$-2.586$ s} & \faster{$-2.9$} \\
+Shanghai          & 1:31.095 & \new{1:28.208} & \faster{$-2.887$ s} & \faster{$-3.2$} \\
+\bottomrule
+\end{tabular}
+\caption{Comparison of real (fastest 2018 qualifying lap) and simulated lap times. Difference =
+simulated $-$ real: a negative value means that the simulated car is faster \new{(green), a positive value that it is slower (red)}.}
+\label{tab:laptimes}
+\end{table}
+
+Here we see that our simulation results always fall within 3 seconds of the actual lap times. In most of the cases, the simulations tend to produce faster lap times. This optimism is partly due to the limitations that were discussed in Section~\ref{sec:limitations}. On some tracks (Monza), the simulation is slower than the real car. This can be explained by the fact that teams usually run low-drag setups on Monza (to maximise top speed), while our simulation kept the same values for every track.
+
+\subsection{Speed curves}
+\label{sec:speed-curves}
+
+These limitations can also be observed on the speed curves in Figure~\ref{fig:validation}. 
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_catalunya.png}
+\caption{Catalunya.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_monza.png}
+\caption{Monza.}
+\end{subfigure}
+
+\medskip
+
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_spa.png}
+\caption{Spa-Francorchamps.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_silverstone.png}
+\caption{Silverstone.}
+\end{subfigure}
+
+\medskip
+
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_suzuka.png}
+\caption{Suzuka.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{plot_validation_shanghai.png}
+\caption{Shanghai.}
+\end{subfigure}
+\caption{Simulated speed profile (backward pass) against the real speed of the fastest 2018 qualifying
+lap, as a function of the distance along the lap.}
+\label{fig:validation}
+\end{figure}
+
+While real curves tend to be more abrupt and have small speed changes across the lap, ours tend to be way smoother and with no actual gear shifts or driver corrections, as our engine
+delivers a constant power and the car always stays exactly on its physical limits.
+
+The top speed of the simulated car \new{is between 319 and 322~km/h}, while real cars go up to about 350~km/h on some tracks.
+\new{This depends on the setup: we use the same base car on every circuit, which is partly the cause of this difference.}
+
+Out of slow corners, our car tends to accelerate faster than the real cars mainly due to the point-mass model, which lets all four tyres transmit the engine force with a constant
+$\mu = 1.8$ (Section~\ref{sec:limitations}). At low speed, the engine force is higher than the available grip, so the
+acceleration is only limited by the grip of the four tyres (Equation~\ref{eq:acceleration}), while a real F1 car can only
+use its two rear tyres.
+
+On the one hand, we have corners where the simulation brakes later and harder. This may be due to the constant $\mu$
+and the assumption that the brakes are never the limiting factor (Section~\ref{sec:deceleration}). On the other hand,
+in some corners (on Catalunya for example), the simulated car is slower than the real one. This may be due to the
+difference of race lines (our ``optimal'' line and the actual driver's line).
+
+The difference of race lines also introduces some drift on the speed curves, as the distances travelled are not
+always the same (particularly noticeable at the end of Shanghai).
+
+These differences partly compensate each other: the simulated car loses time in the corners and on the
+long straights, but gains it under acceleration and braking, which explains why the total lap times
+are close to the real ones even though the speed curves are not identical.
+
+\subsection{\new{Rear wing level}}
+\label{sec:wing}
+
+\new{We have run multiple simulations on our 8 circuits with different values of the rear wing level (from 0 to 200~\%, in steps of 10~\%).
+This allows us to find the best rear wing level for every circuit, as we can see in Figure~\ref{fig:wing}. The largest gains compared with the
+base car are at Catalunya (140~\%, 0.507~s faster), Monza (50~\%, 0.495~s), Spa (80~\%, 0.293~s) and Zandvoort (130~\%, 0.158~s). This is
+coherent with the layout of the tracks: the tracks with long straights (Monza and Spa) need a lower rear wing level, and the tracks with
+more turns, where downforce is required, have their best lap time at a higher level.}
+
+\new{At Monza, the smaller wing increases the top speed from 321 to 338~km/h. This supports our explanations in
+Sections~\ref{sec:lap-times} and~\ref{sec:speed-curves}: a part of the differences with the real laps (Table~\ref{tab:laptimes}) can come from the setup.}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.93\textwidth]{plot_study_wing.png}
+\caption{\new{Lap time for each rear wing level, compared with the base car (100~\%).}}
+\label{fig:wing}
+\end{figure}
+
+\new{The curves are flat near the best level, so a wing that is 10~\% too big or too small does not cost a lot of time (less than 0.2~s) and
+may be more subject to the driver's preference. On the Shanghai plot, the best level (110~\%) is close to the base car. This is logical, because our
+base car is based on the Shanghai values of the TUMFTM file~\cite{tumftm_laptime}.}
+
+\subsection{\new{Air density}}
+\label{sec:density}
+
+\new{Denser air gives more downforce but also more drag, and the circuit decides which one is more important (Figure~\ref{fig:density}, left).
+Compared with 1.20~kg/m$^3$, thin air (0.95~kg/m$^3$) costs 2.08~s at Catalunya, but the car is 0.46~s faster at Monza. At Spa, both effects
+almost cancel each other. The best wing level also changes (Figure~\ref{fig:density}, right): thin air needs more wing to get the lost
+downforce back.}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.78\textwidth]{plot_study_density.png}
+\caption{\new{Effect of the air density on the lap time of the base car (left) and on the best rear wing level (right).}}
+\label{fig:density}
+\end{figure}
+
+\subsection{\new{Wind and rain}}
+\label{sec:wind}
+
+\new{Table~\ref{tab:wind} shows the effect of a steady wind of 5~m/s (18~km/h) from 8 directions. Suzuka reacts the most and
+Austin the least, which is logical. At Suzuka, a wind from the north-west is a tailwind on the main straight and a headwind in most of the
+corners, where it gives the car more downforce, so the car wins time in both. Austin has a lot of corners and direction changes, so the headwind
+and the tailwind average out: the car loses in one part of the lap most of what it wins in another. On every circuit, the worst direction costs more time than the best direction wins.}
+
+\new{Table~\ref{tab:rain} compares the tyres in the rain. The fastest tyre is the same on all 8 circuits: soft on a dry or damp track,
+intermediate on a wet track and full wet in heavy rain. As a check, intermediates on a dry track cost 4.0~s (Monza) to 7.0~s
+(Silverstone) in our model, and Pirelli says 5 to 6~s~\cite{pirelli}.}
+
+\begin{table}[!htb]
+\begin{minipage}[t]{0.50\textwidth}
+\centering
+\begin{tabular}[t]{@{}lrlrl@{}}
+\toprule
+\new{Circuit} & \multicolumn{2}{c}{\new{Best (s)}} & \multicolumn{2}{c}{\new{Worst (s)}} \\
+\midrule
+\new{Catalunya}   & \new{$-0.497$} & \new{N}  & \new{$+0.640$} & \new{S}  \\
+\new{Monza}       & \new{$-0.594$} & \new{S}  & \new{$+0.773$} & \new{N}  \\
+\new{Spa}         & \new{$-1.260$} & \new{W}  & \new{$+1.460$} & \new{SE} \\
+\new{Silverstone} & \new{$-0.345$} & \new{SW} & \new{$+0.734$} & \new{N}  \\
+\new{Suzuka}      & \new{$-1.569$} & \new{NW} & \new{$+1.911$} & \new{SE} \\
+\new{Shanghai}    & \new{$-1.145$} & \new{NE} & \new{$+1.264$} & \new{SW} \\
+\new{Austin}      & \new{$-0.228$} & \new{E}  & \new{$+0.495$} & \new{W}  \\
+\new{Zandvoort}   & \new{$-0.736$} & \new{SW} & \new{$+0.891$} & \new{NE} \\
+\bottomrule
+\end{tabular}
+\caption{\new{Change of the lap time with a wind of 5~m/s, for the best and the worst of 8 directions (where the wind comes from).}}
+\label{tab:wind}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.46\textwidth}
+\centering
+\begin{tabular}[t]{@{}lccc@{}}
+\toprule
+\new{Track} & \new{Soft} & \new{Interm.} & \new{Full wet} \\
+\midrule
+\new{Dry}        & \new{\textbf{100}}   & \new{107.2} & \new{109.9} \\
+\new{Damp}       & \new{\textbf{105.4}} & \new{109.7} & \new{111.4} \\
+\new{Wet}        & \new{121.4} & \new{\textbf{114.9}} & \new{115.4} \\
+\new{Heavy rain} & \new{189.2} & \new{125.6} & \new{\textbf{123.1}} \\
+\bottomrule
+\end{tabular}
+\caption{\new{Mean lap time of the 8 circuits, in \% of the dry lap on soft tyres. Bold = fastest tyre.}}
+\label{tab:rain}
+\end{minipage}
+\end{table}
+
+\FloatBarrier
+
+\section{\new{The application}}
+\label{sec:app}
+
+\subsection{\new{Using the application}}
+
+\new{To start the application, we type \texttt{app} in MATLAB, from the \texttt{src} folder. The project was made and tested with MATLAB
+R2026a and needs the Curve Fitting Toolbox, for the interpolation of the race line.}
+
+\new{Figure~\ref{fig:app-main} shows the application. The user chooses one of the 8 circuits and defines up to three simulations on it. Each simulation has its own car (rear wing level, tyres,
+mass, fuel, power, downforce and drag of the body) and its own weather (track condition, temperature, air pressure, humidity, and the
+speed, direction and variation of the wind). There are some preset values in the lists, for example
+``Low downforce'' for a rear wing level of 50~\%, or ``Start of race'' for a full fuel load (105~kg). A simulation can be renamed, duplicated, deleted, left out of the run, and exported to or imported from a
+\texttt{.mat} file.}
+
+\begin{figure}[!htb]
+\centering
+\begin{minipage}[b]{0.70\textwidth}
+\begin{subfigure}[b]{\textwidth}
+\centering
+\includegraphics[width=\textwidth]{app_main.png}
+\caption{\new{Main window after a run on the Monza circuit.}}
+\label{fig:app-window}
+\end{subfigure}
+\end{minipage}
+\hfill
+\begin{minipage}[b]{0.275\textwidth}
+\begin{subfigure}[b]{\textwidth}
+\centering
+\includegraphics[width=\textwidth]{app_car_setup.png}
+\caption{\new{Car setup.}}
+\label{fig:app-car}
+\end{subfigure}
+
+\smallskip
+\begin{subfigure}[b]{\textwidth}
+\centering
+\includegraphics[width=\textwidth]{app_weather_setup.png}
+\caption{\new{Weather setup.}}
+\label{fig:app-weather}
+\end{subfigure}
+\end{minipage}
+\caption{\new{The application, with the example of Table~\ref{tab:example}.}}
+\label{fig:app-main}
+\end{figure}
+
+\new{After the run, we see the lap time of each simulation and six tabs with plots:}
+\begin{itemize}
+\compactlist
+\item \new{\textbf{Track} and \textbf{Curvature}: the circuit and the curvature of the race line, flat or in 3D (if enabled).}
+\item \new{\textbf{Speed}: the speed curves of all the simulations and, below them, the delta time between the two simulations that the user
+      chose to compare.}
+\item \new{\textbf{Delta map}: where on the track the time is lost (red) or won (green) between these two simulations.}
+\item \new{\textbf{Wind}: the same delta time plot, with the headwind of the simulations below it, to see where the wind costs or wins time.}
+\item \new{\textbf{Wind map}: the headwind along the track for one simulation, with arrows for the direction and the speed of the wind.}
+\end{itemize}
+
+\new{Table~\ref{tab:example} gives the values of a typical run. With the small wing, the car gains time on the straights and loses time in the
+corners (Figure~\ref{fig:app-map}), and it is 0.495~s faster in total.}
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=0.78\textwidth]{app_speed.png}
+\caption{\new{Speed curves and delta time.}}
+\label{fig:app-speed}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+\centering
+\includegraphics[width=0.78\textwidth]{app_delta_map.png}
+\caption{\new{Delta map.}}
+\label{fig:app-map}
+\end{subfigure}
+\caption{\new{Results on the Monza circuit (example of Table~\ref{tab:example}): rear wing level of 50~\% compared with 100~\%.}}
+\label{fig:app}
+\end{figure}
+
+\begin{table}[!htb]
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \new{Simulation 1} & \new{Simulation 2} \\
+\midrule
+\new{Rear wing level} & \new{100~\%} & \new{50~\%} \\
+\new{Rest of the car} & \multicolumn{2}{l}{\new{soft tyres, 733~kg, 2.5~kg of fuel, 695~kW, body downforce and drag 100~\%}} \\
+\new{Weather} & \multicolumn{2}{l}{\new{dry track, 15~$^\circ$C, 990.8~hPa, 0~\% humidity, no wind}} \\
+\new{Lap time} & \new{1:20.433} & \new{1:19.938} \\
+\bottomrule
+\end{tabular}
+\caption{\new{Example values for a typical run of the application, on the Monza circuit.}}
+\label{tab:example}
+\end{table}
+
+\subsection{\new{Organisation of the code}}
+
+\new{The code is split into three folders. \texttt{model} contains the physics: the track, the car, the tyres, the weather and the simulation
+itself. \texttt{gui} contains the main window, the pop-up window with the settings, and the list of all the parameters with their limits and common
+values. \texttt{utils} contains the plots, which the application and the scripts share. The simulation can be run without the GUI, with a few lines of code:}
+
+\begin{lstlisting}
+track = Track("Monza");
+% mass (kg), power (kW), friction coefficient, fuel (kg), rear wing (%)
+vehicle = buildSimulationVehicle(733, 695, 1.8, 2.5, 50);
+% temperature (degrees Celsius), air pressure (hPa)
+weather = Weather(15, track.AirPressure);
+[~, speed, lapTime] = Simulation(track, vehicle, weather).getResults();
+% lapTime = 79.938 s
+\end{lstlisting}
+
+\new{There are also two scripts: \texttt{main.m} simulates one circuit and plots every step, and \texttt{validation.m} makes the
+comparison of Table~\ref{tab:laptimes} and Figure~\ref{fig:validation}.}
+
+\FloatBarrier
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+At this point, the simulation is working end to end for a point-mass vehicle model. As we saw in
+\new{Section~\ref{sec:results}}, our predictions fall within 3 seconds of the actual lap times of F1 cars, and are
+faster than the real lap times on most of the circuits.
+
+\new{The model now includes the elevation of the tracks, the fuel load, the drag of the rear wing, the weather and the tyres. The
+application compares up to three simulations on the same circuit and shows where on the track the time is won or lost.}
+
+\new{We learned that there is no single best setup: in our model, the best rear wing level goes from 50~\% at Monza to 140~\% at Catalunya, and it also
+changes with the air density. The weather can be more important than the setup: a wind of only 5~m/s changes the lap time by up to 1.9~s, while the best
+rear wing level never wins more than about 0.5~s.}
+
+\new{One of the biggest limitations of our model is the base car. Its values are proprietary, and the F1 teams and the tyre manufacturer do not
+share them, so it is difficult to find homogeneous values that surely come from the same car. This may cost our simulation some precision.
+As these values can be changed in our application, anyone who has the actual ones can use them directly.}
+
+\new{The next steps would be a power curve with gears, and a bicycle model with load transfer, in which only the rear tyres push the car. We had many
+more ideas for this project, but not the time to do them properly: the track temperature, the tyre wear, the fuel consumption during the lap,
+real weather data from an online service (API), or the simulation of a whole race to compare strategies, instead of only the fastest lap of a qualifying.}
+
+\new{So there are plenty of directions for this project. I am planning to continue working on it after the end of the course, because it is something
+that I am passionate about, and I really loved doing this project.}
+
+\FloatBarrier
+
+\begin{thebibliography}{99}
+\footnotesize\raggedright\urlstyle{same}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+
+\bibitem{tumftm_tracks}
+TUM Institute of Automotive Technology (TUMFTM), \emph{Racetrack database}, GitHub repository.
+\url{https://github.com/TUMFTM/racetrack-database}
+
+\bibitem{menger}
+\emph{Menger curvature}, Wikipedia.
+\url{https://en.wikipedia.org/wiki/Menger_curvature}
+
+\bibitem{hakewill}
+J.~Hakewill, \emph{Lap Time Simulation}.
+\url{http://www.jameshakewill.com/Lap_Time_Simulation.pdf}
+
+\bibitem{tumftm_laptime}
+TUM Institute of Automotive Technology (TUMFTM), \emph{laptime-simulation}, GitHub repository,
+F1 vehicle parameter file \texttt{F1\_Shanghai.ini}.
+\url{https://github.com/TUMFTM/laptime-simulation/blob/master/laptimesim/input/vehicles/F1_Shanghai.ini}
+
+\bibitem{fastf1}
+\emph{FastF1}, Python library for Formula~1 timing and telemetry data, GitHub repository.
+\url{https://github.com/theOehrly/Fast-F1}
+
+\bibitem{fia_tech}
+\new{FIA, \emph{2018 Formula One Technical Regulations}, Dec. 2017, Art. 1.9 and 4.1.}
+\url{https://www.fia.com/file/64927/download/20785}
+
+\bibitem{nasa_drag}
+\new{NASA Glenn Research Center, \emph{Induced Drag Coefficient}, Beginner's Guide to Aeronautics.}\newline
+\url{https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/}
+
+\bibitem{ravelli}
+\new{U.~Ravelli, M.~Savini, \emph{Aerodynamic Simulation of a 2017 F1 Car with Open-Source CFD Code}, Journal of Traffic and
+Transportation Engineering 6 (2018) 155--163.}
+\url{https://www.davidpublisher.com/Public/uploads/Contribute/5b88eb315a456.pdf}
+
+\bibitem{air_density}
+\new{\emph{Density of air}, Wikipedia, sections ``Humid air'' and ``Troposphere''.}
+\url{https://en.wikipedia.org/wiki/Density_of_air}
+
+\bibitem{tetens}
+\new{\emph{Tetens equation}, Wikipedia.}
+\url{https://en.wikipedia.org/wiki/Tetens_equation}
+
+\bibitem{ncar_wind}
+\new{NCAR/UCAR Earth Observing Laboratory, \emph{Wind Direction Quick Reference}.}
+\url{https://www.eol.ucar.edu/content/wind-direction-quick-reference}
+
+\bibitem{ar1}
+\new{\emph{Autoregressive model}, Wikipedia.}
+\url{https://en.wikipedia.org/wiki/Autoregressive_model}
+
+\bibitem{pirelli}
+\new{Pirelli, \emph{When it's time to change from slick to wet tyres in Formula 1}, 29 September 2020.}
+\url{https://www.pirelli.com/global/en-ww/race/racingspot/formula-1/when-it-s-time-to-change-from-slick-to-wet-tyres-in-formula-1-52943/}
+
+\bibitem{isola}
+\new{R.~Vording, \emph{Why drivers rarely use F1 wet tyres}, Autosport, 19 July 2025 (values from M.~Isola, Pirelli).}
+\url{https://www.autosport.com/f1/news/Why-drivers-rarely-use-F1-wet-tyres/10743379/}
+
+\bibitem{formuladream}
+\new{B.~Lathia, \emph{How Much Slower Are F1 Cars in Rain?}, Formula Dream, 18 August 2026.}
+\url{https://www.formuladream.app/blog/f1-wet-weather-measured}
+
+\bibitem{f1_circuits}
+\new{T.~Bacinger, \emph{f1-circuits} (outlines of the circuits), GitHub repository.}
+\url{https://github.com/bacinger/f1-circuits}
+
+\bibitem{srtm}
+\new{NASA, \emph{SRTM terrain model}, 30~m resolution, read through Open Topo Data.}
+\url{https://www.opentopodata.org/datasets/srtm/}
+
+\bibitem{tracinginsights}
+\new{\emph{TracingInsights}, Formula~1 telemetry data.}
+\url{https://tracinginsights.com}
+
+\end{thebibliography}
+
+\end{document}
