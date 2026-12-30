@@ -5,6 +5,10 @@ classdef LapSimulatorGUI < handle
         MaxSimulations = 3
     end
 
+    properties (Constant, Access = private)
+        PlotPadding = [10 10 40 10]
+    end
+
     properties (SetAccess = private)
         % UI
         Figure                           % The window
@@ -15,16 +19,26 @@ classdef LapSimulatorGUI < handle
         Track                            % Selected track
         PlotWithInclination              % Tick box to show the track in 3D
 
-        % Plots
-        TrackPlotAx                      % Axes for the track plot
-        CurvaturePlotAx                  % Axes for the curvature plot
-        SpeedPlotAx                      % Axes for the speed curves
+        % Plot axes
+        TrackPlotAx
+        CurvaturePlotAx
+        SpeedPlotAx
+        DeltaPlotAx                      % Delta time curve
+        DeltaMapAx                       % Delta time map (where is time lost)
+        WindDeltaPlotAx                  % Delta time curve(in the wind tab)
+        HeadwindPlotAx                   % Headwind plot
+        WindMapAx                        % Axes for the track map with the headwind
+
+        % Results UI
+        DeltaSimulationList              % Drop-down list for the simulation to show in the delta time plot (delta tab)
+        DeltaReferenceList               % Drop-down list for the simulation to compare the shown simulation with (delta tab)
+        WindMapSimulationList            % Drop-down list: simulation shown in the wind map
 
         % Run
         Simulations                      % Simulation settings
         SelectedSimulations              % (1, 2, 3) is true if the simulation is selected
         RunButton
-        Results                          % Speed (m/s) and lap time (s)
+        Results                          % Speed (m/s), headwind (m/s) and lap time (s)
     end
 
     methods
@@ -72,11 +86,12 @@ classdef LapSimulatorGUI < handle
             obj.TrackList = uidropdown(trackGrid, "Items", obj.TrackTable.name, ...
                 "ValueChangedFcn", @(~, ~) obj.changeTrack());
             obj.PlotWithInclination = uicheckbox(trackGrid, "Text", "Plot with inclination", ...
-                "ValueChangedFcn", @(~, ~) obj.drawTrack());
+                "ValueChangedFcn", @(~, ~) obj.drawMaps());
 
             obj.SimulationGrid = uigridlayout(inputGrid, [obj.MaxSimulations 1]);
             obj.SimulationGrid.RowHeight = repmat({"fit"}, 1, obj.MaxSimulations);
             obj.SimulationGrid.Padding = [0 0 0 0];
+            obj.SimulationGrid.Scrollable = "on";
 
             obj.RunButton = uibutton(inputGrid, "Text", "Run simulations", "FontWeight", "bold", ...
                 "ButtonPushedFcn", @(~, ~) obj.runSimulations());
@@ -88,7 +103,58 @@ classdef LapSimulatorGUI < handle
 
             obj.TrackPlotAx = LapSimulatorGUI.createPlotTab(tabs, "Track");
             obj.CurvaturePlotAx = LapSimulatorGUI.createPlotTab(tabs, "Curvature");
-            obj.SpeedPlotAx = LapSimulatorGUI.createPlotTab(tabs, "Speed");
+            obj.drawSpeedTab(uitab(tabs, "Title", "Speed"));
+            obj.DeltaMapAx = LapSimulatorGUI.createPlotTab(tabs, "Delta map");
+            obj.drawWindTab(uitab(tabs, "Title", "Wind"));
+            obj.drawWindMapTab(uitab(tabs, "Title", "Wind map"));
+        end
+
+        % Initialize speed tab: speed curve choice of the two simulations to compare, delta time
+        function drawSpeedTab(obj, tab)
+            % 3 rows, speed curve, choice of the sims to compare, delta time
+            grid = uigridlayout(tab, [3 1]);
+            grid.RowHeight = {"3x", "fit", "2x"};
+
+            % Speed curve
+            obj.SpeedPlotAx = uiaxes(grid);
+
+            % Choice of the sims to compare
+            choiceGrid = LapSimulatorGUI.createChoiceGrid(grid, 2);
+            uilabel(choiceGrid, "Text", "Delta time of");
+            obj.DeltaSimulationList = uidropdown(choiceGrid, "Items", {}, ...
+                "ValueChangedFcn", @(~, ~) obj.drawDeltaTime());
+            uilabel(choiceGrid, "Text", "compared with");
+            obj.DeltaReferenceList = uidropdown(choiceGrid, "Items", {}, ...
+                "ValueChangedFcn", @(~, ~) obj.drawDeltaTime());
+
+            % Delta time
+            obj.DeltaPlotAx = uiaxes(grid);
+        end
+
+        % Initialize wind tab: delta time in the wind, headwind
+        function drawWindTab(obj, tab)
+            % 2 rows: delta time, headwind
+            grid = uigridlayout(tab, [2 1]);
+
+            obj.WindDeltaPlotAx = uiaxes(grid);
+            obj.HeadwindPlotAx = uiaxes(grid);
+        end
+
+        % Initialize wind map tab: headwind of the selected simulation
+        function drawWindMapTab(obj, tab)
+            % 2 rows: choice of the simulation, wind map
+            grid = uigridlayout(tab, [2 1]);
+            grid.RowHeight = {"fit", "1x"};
+            grid.Padding = LapSimulatorGUI.PlotPadding;
+
+            % Choice of the simulation to plot
+            choiceGrid = LapSimulatorGUI.createChoiceGrid(grid, 1);
+            uilabel(choiceGrid, "Text", "Wind of");
+            obj.WindMapSimulationList = uidropdown(choiceGrid, "Items", {}, ...
+                "ValueChangedFcn", @(~, ~) obj.drawWindMap());
+
+            % Wind map
+            obj.WindMapAx = uiaxes(grid);
         end
     end
 
@@ -104,6 +170,13 @@ classdef LapSimulatorGUI < handle
             close(dialog);
         end
 
+        % Triggers redraw of maps (withInclination switch)
+        function drawMaps(obj)
+            obj.drawTrack();
+            obj.drawDeltaTime();
+        end
+
+        % Track tab
         function drawTrack(obj)
             % Resettings plots
             cla(obj.TrackPlotAx, "reset");
@@ -124,13 +197,12 @@ classdef LapSimulatorGUI < handle
             );
         end
 
-        % Plots the speed curves of the simulations that have results
+        % Speed tab: speed curves of the simulations that have results
         function drawSpeedCurves(obj)
             cla(obj.SpeedPlotAx, "reset");
 
             if isempty([obj.Results.lapTime])
-                axis(obj.SpeedPlotAx, "off");
-                title(obj.SpeedPlotAx, "Run the simulations to see their speed curves");
+                LapSimulatorGUI.showMessage(obj.SpeedPlotAx, "Run the simulations to see their speed curves");
                 return;
             end
 
@@ -140,6 +212,119 @@ classdef LapSimulatorGUI < handle
                 obj.Results, ...
                 obj.getSimulationNames() ...
             );
+        end
+
+        % Plots the delta time between the two simulations chosen in the lists: curves (speed and wind tabs) and map
+        function drawDeltaTime(obj)
+            % Unlink reset 
+            linkaxes([obj.SpeedPlotAx, obj.DeltaPlotAx], "off");
+            linkaxes([obj.WindDeltaPlotAx, obj.HeadwindPlotAx], "off");
+
+            chosenSimulation = obj.DeltaSimulationList.Value;
+            referenceSimulation = obj.DeltaReferenceList.Value;
+            hasResults = ~isempty(obj.Results(chosenSimulation).speed) && ~isempty(obj.Results(referenceSimulation).speed);
+
+            % Guards
+            for ax = [obj.DeltaPlotAx, obj.WindDeltaPlotAx, obj.DeltaMapAx]
+                cla(ax, "reset");
+                if ~hasResults
+                    LapSimulatorGUI.showMessage(ax, "Run both simulations to see their delta time");
+                end
+            end
+
+            if ~hasResults
+                return;
+            end
+
+            % Delta time plots (speed & wind tabs)
+            for ax = [obj.DeltaPlotAx, obj.WindDeltaPlotAx]
+                SimulationWrapper.plotDeltaTime( ...
+                    ax, ...
+                    obj.Track, ...
+                    obj.Results(chosenSimulation), ...
+                    obj.Results(referenceSimulation) ...
+                );
+            end
+
+            % Link zoom between plots
+            linkaxes([obj.SpeedPlotAx, obj.DeltaPlotAx], "x");
+            linkaxes([obj.WindDeltaPlotAx, obj.HeadwindPlotAx], "x");
+
+            % Delta map
+            SimulationWrapper.plotDeltaMap( ...
+                obj.DeltaMapAx, ...
+                obj.Track, ...
+                obj.PlotWithInclination.Value, ...
+                obj.Results(chosenSimulation), ...
+                obj.Results(referenceSimulation) ...
+            );
+
+            names = obj.getSimulationNames();
+            comparison = names(chosenSimulation) + " compared with " + names(referenceSimulation);
+            title(obj.DeltaMapAx, comparison, "Interpreter", "none");
+            subtitle(obj.WindDeltaPlotAx, comparison, "Interpreter", "none");
+        end
+
+        % Plots the headwind of the simulations that have results
+        function drawHeadwind(obj)
+            cla(obj.HeadwindPlotAx, "reset");
+
+            if isempty([obj.Results.lapTime])
+                LapSimulatorGUI.showMessage(obj.HeadwindPlotAx, "Run the simulations to see their headwind");
+                return;
+            end
+
+            if ~any([obj.Results.headwind])
+                LapSimulatorGUI.showMessage(obj.HeadwindPlotAx, "These simulations have no wind");
+                return;
+            end
+
+            SimulationWrapper.plotHeadwind( ...
+                obj.HeadwindPlotAx, ...
+                obj.Track, ...
+                obj.Results, ...
+                obj.getSimulationNames() ...
+            );
+        end
+
+        % Plot wind map of the chosen simulation
+        function drawWindMap(obj)
+            cla(obj.WindMapAx, "reset");
+
+            chosenSimulation = obj.WindMapSimulationList.Value;
+
+            if isempty(obj.Results(chosenSimulation).headwind)
+                LapSimulatorGUI.showMessage(obj.WindMapAx, "Run this simulation to see its wind map");
+                return;
+            end
+            if ~any(obj.Results(chosenSimulation).headwind)
+                LapSimulatorGUI.showMessage(obj.WindMapAx, "This simulation has no wind");
+                return;
+            end
+
+            SimulationWrapper.plotWindMap( ...
+                obj.WindMapAx, ...
+                obj.Track, ...
+                SimulationSettings.createWeather(obj.Simulations(chosenSimulation)) ...
+            );
+        end
+
+        % Update the drop-down lists values
+        function updateSimulationLists(obj)
+            nbSimulations = numel(obj.Simulations);
+            updated = numel(obj.DeltaSimulationList.Items) ~= nbSimulations;
+
+            % map simulation number as the .Value
+            for list = [obj.DeltaSimulationList, obj.DeltaReferenceList, obj.WindMapSimulationList]
+                list.Items = obj.getSimulationNames();
+                list.ItemsData = 1:nbSimulations;
+            end
+
+            if updated
+                obj.DeltaSimulationList.Value = min(2, nbSimulations);   % chosen simulation
+                obj.DeltaReferenceList.Value = 1;                        % simulation to compare the chosen one with
+                obj.WindMapSimulationList.Value = 1;
+            end
         end
 
         % Example: ["1: Simulation 1", "2: Low wing"]
@@ -160,6 +345,7 @@ classdef LapSimulatorGUI < handle
                     [~, speed, lapTime] = Simulation(obj.Track, vehicle, weather).getResults();
 
                     results(n).speed = speed;
+                    results(n).headwind = weather.getHeadwind(obj.Track);
                     results(n).lapTime = lapTime;
                 end
 
@@ -173,7 +359,7 @@ classdef LapSimulatorGUI < handle
         end
 
         function results = createEmptyResults(obj)
-            results = repmat(struct("speed", [], "lapTime", []), 1, numel(obj.Simulations));
+            results = repmat(struct("speed", [], "headwind", [], "lapTime", []), 1, numel(obj.Simulations));
         end
 
         % Progress dialog 
@@ -186,15 +372,15 @@ classdef LapSimulatorGUI < handle
             newPressure = obj.TrackTable.pressure_hPa(obj.TrackList.ValueIndex);
 
             % Keep old pressure values for simulations that had custom ones
-            for n = 1:numel(obj.Simulations)
-                if obj.Simulations(n).pressure == obj.TrackPressure
-                    obj.Simulations(n).pressure = newPressure;
+            simulations = obj.Simulations;
+            for n = 1:numel(simulations)
+                if simulations(n).pressure == obj.TrackPressure
+                    simulations(n).pressure = newPressure;
                 end
             end
-            
+
             obj.TrackPressure = newPressure;
-            obj.Results = obj.createEmptyResults();
-            obj.draw();
+            obj.Simulations = simulations; % removes the results and draws the cards again, only once
             obj.loadTrack();
         end
     end
@@ -205,6 +391,10 @@ classdef LapSimulatorGUI < handle
             obj.drawSimulationGrid(); % draws simulation cards
             obj.updateRunButton(); % enables / disabled the run button depending on whether there's any simulations selected
             obj.drawSpeedCurves(); % draws the speed curves of the simulations that have results
+            obj.updateSimulationLists(); % updates the simulations that can be chosen in the plots
+            obj.drawHeadwind(); % draws the headwind of the simulations that have results
+            obj.drawDeltaTime(); % draws the delta time of the two chosen simulations (after the plots it is linked to)
+            obj.drawWindMap(); % draws the headwind of the chosen simulation on the track map
         end
 
         function updateRunButton(obj)
@@ -302,7 +492,9 @@ classdef LapSimulatorGUI < handle
                 s, ...
                 @LapSimulatorGUI.getCarInfo ...
             );
-            obj.Simulations(n) = window.waitForSettings();
+            s = window.waitForSettings();
+            figure(obj.Figure); % brings the main app back to front
+            obj.Simulations(n) = s;
         end
 
         function openWeatherSetup(obj, n)
@@ -314,7 +506,9 @@ classdef LapSimulatorGUI < handle
                 s, ...
                 @LapSimulatorGUI.getWeatherInfo ...
             );
-            obj.Simulations(n) = window.waitForSettings();
+            s = window.waitForSettings();
+            figure(obj.Figure); % to brings the main app back to front
+            obj.Simulations(n) = s;
         end
 
         % Renames simulation n (ignores empty names)
@@ -371,11 +565,23 @@ classdef LapSimulatorGUI < handle
         end
     end
 
+    % GUI helpers
     methods (Static, Access = private)
         function ax = createPlotTab(tabs, titleText)
             grid = uigridlayout(uitab(tabs, "Title", titleText), [1 1]);
-            grid.Padding = [10 10 40 10];
+            grid.Padding = LapSimulatorGUI.PlotPadding;
             ax = uiaxes(grid);
+        end
+
+        function grid = createChoiceGrid(parent, nbLists)
+            grid = uigridlayout(parent, [1 2 * nbLists]);
+            grid.ColumnWidth = repmat({"fit", "1x"}, 1, nbLists);
+            grid.RowHeight = {"fit"};
+            grid.Padding = [0 0 0 0];
+        end
+
+        function showMessage(ax, message)
+            title(ax, message);
         end
     end
 

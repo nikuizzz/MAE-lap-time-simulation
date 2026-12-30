@@ -1,10 +1,10 @@
 classdef SimulationWrapper
     properties
         Simulation Simulation                % Simulation
-        SpeedCap = 400                       % km/h
     end
 
     properties (Constant)
+        SpeedCap = 400                       % km/h, highest speed shown in the plots
         ValidationFolder = "..\data\validation\"
         HeightScale = 1.5                    % heights are drawn 1.5x bigger in the 3D plots
     end
@@ -40,12 +40,6 @@ classdef SimulationWrapper
 
             lapTime = Utils.formatLapTime(t);
 
-            [rX, rY, rZ] = obj.Simulation.Track.getTrackLines();
-
-            if ~opts.plotWithInclination
-                rZ = rZ .* 0;
-            end
-
             if opts.showTrack
                 SimulationWrapper.plotTrack(axes(figure), obj.Simulation.Track, opts.plotWithInclination);
             end
@@ -55,19 +49,19 @@ classdef SimulationWrapper
             end
 
             if opts.showMaximumSpeedPass
-                obj.plotSpeedPass(rX, rY, rZ, V, "Maximum cornering speed (km/h)");
+                obj.plotSpeedPass(V, opts.plotWithInclination, "Maximum cornering speed (km/h)");
             end
 
             if opts.showForwardPass
-                obj.plotSpeedPass(rX, rY, rZ, F, "Forward pass speed (km/h)");
+                obj.plotSpeedPass(F, opts.plotWithInclination, "Forward pass speed (km/h)");
             end
 
             if opts.showBackwardPass
-                obj.plotSpeedPass(rX, rY, rZ, B, "Backward pass speed (km/h)");
+                obj.plotSpeedPass(B, opts.plotWithInclination, "Backward pass speed (km/h)");
             end
 
             if opts.showWind
-                obj.plotWind(rX, rY, opts.showWindVariation);
+                obj.plotWind(opts.showWindVariation);
             end
 
             if opts.plotSpeedCurves
@@ -80,7 +74,7 @@ classdef SimulationWrapper
         end
     end
 
-    % Static methods for plotting into given axes, which don't need a simulation object
+    % Static GUI plotting
     methods(Static)
         % Plot the track lines
         function plotTrack(ax, track, withInclination, opts)
@@ -117,30 +111,25 @@ classdef SimulationWrapper
                 opts.showTitle (1,1) logical = true
             end
 
-            [rX, rY, rZ] = track.getTrackLines();
-
-            if ~withInclination
-                rZ = rZ .* 0;
-            end
-
             K = track.Curvature;
             K = [K K(1)];
 
-            axis(ax, "equal"); axis(ax, "off");
+            SimulationWrapper.plotColouredTrack( ...
+                ax, ...
+                track, ...
+                K, ...
+                withInclination, ...
+                SimulationWrapper.getCurvatureColorMap(), ...
+                "Curvature (1/m)", ...
+                2 ...
+            );
+
             if opts.showTitle
                 title(ax, sprintf("Circuit: %s, Corner curvature", track.Name));
             end
-            patch(ax, [rX(:); NaN], [rY(:); NaN], [rZ(:); NaN], [K(:); NaN], ...
-                'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 2);
-            colormap(ax, SimulationWrapper.getCurvatureColorMap());
-            cb = colorbar(ax);
-            cb.Label.String = "Curvature (1/m)";
-            SimulationWrapper.plotWithInclination(ax, rZ);
         end
 
-        % Plot the final speed of several simulations on the same track, against the distance
-        %   results: one struct per simulation with speed (m/s) and lapTime (s), empty means the simulation was not run
-        %   names: name of each simulation (for legend)
+        % Plot the final speed of given simulations against the distance
         function plotSpeedComparison(ax, track, results, names)
             distance = SimulationWrapper.getDistance(track);
 
@@ -164,37 +153,160 @@ classdef SimulationWrapper
                 );
             end
 
-            xlim(ax, [0 distance(end)]); ylim(ax, [0 inf]);
+            xlim(ax, [0 distance(end)]); ylim(ax, [0 SimulationWrapper.SpeedCap]);
             xlabel(ax, "Distance along the lap (m)");
             ylabel(ax, "Speed (km/h)");
             legend(ax, "Location", "southoutside", "Interpreter", "none");
             hold(ax, "off");
         end
+
+        % Plot the headwind of given simulations against the distance
+        function plotHeadwind(ax, track, results, names)
+            distance = SimulationWrapper.getDistance(track);
+
+            hold(ax, "on"); grid(ax, "on");
+
+            for n = 1:numel(results)
+                if isempty(results(n).headwind)
+                    % empty simulation
+                    continue;
+                end
+
+                headwind = [results(n).headwind, results(n).headwind(1)];
+
+                plot(ax, ...
+                    distance, ...
+                    headwind, ...
+                    "LineWidth", 1.2, ...
+                    "SeriesIndex", n, ...
+                    "DisplayName", names(n) ...
+                );
+            end
+
+            % reference line at 0 m/s (handleVisibility off = not in legend)
+            yline(ax, 0, "--", "HandleVisibility", "off");
+
+            strongest = max(abs([results.headwind]));
+            xlim(ax, [0 distance(end)]); ylim(ax, [-1.1 1.1] * strongest);
+            xlabel(ax, "Distance along the lap (m)");
+            ylabel(ax, "Headwind (m/s)");
+            title(ax, "Positive = headwind, negative = tailwind");
+            legend(ax, "Location", "southoutside", "Interpreter", "none");
+            hold(ax, "off");
+        end
+
+        % Plot the time that a simulation has lost compared with the reference, at each place on the track
+        function plotDeltaTime(ax, track, chosenResult, referenceResult)
+            distance = SimulationWrapper.getDistance(track);
+            deltaTime = SimulationWrapper.getTimeAlongLap(distance, chosenResult.speed) ...
+                - SimulationWrapper.getTimeAlongLap(distance, referenceResult.speed);
+
+            hold(ax, "on"); grid(ax, "on");
+
+            plot(ax, distance, deltaTime);
+            yline(ax, 0, "--");
+
+            xlim(ax, [0 distance(end)]);
+            xlabel(ax, "Distance along the lap (m)");
+            ylabel(ax, "Delta time (s)");
+            title(ax, sprintf("Lap time delta: %+.3f s", deltaTime(end)));
+            hold(ax, "off");
+        end
+
+        % Plot where a simulation loses (red) or wins (green) time compared with the reference
+        function plotDeltaMap(ax, track, withInclination, chosenResult, referenceResult)
+            % For each point, we average the time lost over 100m (+-50 m) bcs the first results
+            % were choppy & jumped alot. Averaging gives a better visual representation despite the loss of precision,
+            % which is not that important for this plot as the delta time curve plot (plotDeltaTime) 
+            % is anyways the one used when looking for precision.
+            averagingDistance = 100;
+
+            % 1 / speed = time needed for 1 m, * 100 = over 100m
+            timeLost = averagingDistance * (1 ./ chosenResult.speed - 1 ./ referenceResult.speed);
+
+            % The lap is a loop, so we add the end before the start, and the start after the end.
+            % number of points on one side of the averaging window
+            n = round(averagingDistance / 2 / mean(track.MiniSectorLength));
+
+            % Adding the points before and after the finish line
+            timeLost = [timeLost(end-n+1:end), timeLost, timeLost(1:n)];
+            timeLost = movmean(timeLost, 2*n + 1); % moving average over the window
+            
+            timeLost = timeLost(n+1:end-n); % cutting back to actual values
+            timeLost = [timeLost timeLost(1)]; % looping around
+
+            SimulationWrapper.plotColouredTrack( ...
+                ax, ...
+                track, ...
+                timeLost, ...
+                withInclination, ...
+                SimulationWrapper.getDeltaColorMap(), ...
+                sprintf("Time lost (s per %d m), negative = time won", averagingDistance), ...
+                4 ...
+            );
+
+            if any(timeLost)
+                clim(ax, [-1 1] * max(abs(timeLost)));
+            end
+        end
+
+        % Plot the headwind on the track map, with arrows for the wind direction & speed
+        function plotWindMap(ax, track, weather)
+            h = weather.getHeadwind(track);
+            h = [h h(1)];
+
+            [rX, rY, ~] = SimulationWrapper.plotColouredTrack( ...
+                ax, ...
+                track, ...
+                h, ...
+                false, ... % no inclination for wind map
+                SimulationWrapper.getWindColorMap(), ...
+                "Headwind (m/s), negative = tailwind", ...
+                4 ...
+            );
+
+            clim(ax, [-1 1] * max(abs(h)));
+            title(ax, sprintf("Circuit: %s, Headwind acting on the car, with a %.1f m/s wind from %s", ...
+                track.Name, weather.WindSpeed, string(weather.WindDirection)));
+
+            [u, v] = weather.getWind(track);
+            maxWindSpeed = max(hypot(u, v));
+            i = 1:100:numel(u);
+            trackSize = max(max(rX) - min(rX), max(rY) - min(rY));
+            arrowScale = 0.05 * trackSize / maxWindSpeed;
+            hold(ax, "on");
+            quiver(ax, rX(i), rY(i), u(i) * arrowScale, v(i) * arrowScale, 0, 'black');
+            hold(ax, "off");
+        end
     end
 
+    % Validation plots
     methods(Access = private)
         % Plot the speed of vector S against the track (works for max speed
         % pass, forward pass, backward pass).
-        function plotSpeedPass(obj, rX, rY, rZ, S, titleText)
+        function plotSpeedPass(obj, S, withInclination, titleText)
             S = min(S, obj.SpeedCap);
+            ax = axes(figure);
 
-            figure; axis equal; axis off;
-            title(sprintf("Circuit: %s, %s", obj.Simulation.Track.Name, titleText));
-            patch([rX(:); NaN], [rY(:); NaN], [rZ(:); NaN], [S(:); NaN], ...
-                'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 2);
+            SimulationWrapper.plotColouredTrack( ...
+                ax, ...
+                obj.Simulation.Track, ...
+                S, ...
+                withInclination, ...
+                SimulationWrapper.getSpeedColorMap(), ...
+                "Speed (km/h)", ...
+                2 ...
+            );
 
-            colormap(SimulationWrapper.getSpeedColorMap());
             if max(S) > min(S)
-                clim([min(S) max(S)]);
+                clim(ax, [min(S) max(S)]);
             end
-            cb = colorbar;
-            cb.Label.String = "Speed (km/h)";
-            SimulationWrapper.plotWithInclination(gca, rZ);
+            title(ax, sprintf("Circuit: %s, %s", obj.Simulation.Track.Name, titleText));
         end
 
-        % Plot the headwind against the track, with arrows for the wind.
+        % Plot the headwind on the track map.
         % showVariation = true adds a second figure: the wind speed along the lap.
-        function plotWind(obj, rX, rY, showVariation)
+        function plotWind(obj, showVariation)
             track = obj.Simulation.Track;
             weather = obj.Simulation.Weather;
 
@@ -203,35 +315,14 @@ classdef SimulationWrapper
                 return;
             end
 
-            [u, v] = weather.getWind(track);
-            h = weather.getHeadwind(track);
-
-            u = [u u(1)];
-            v = [v v(1)];
-            h = [h h(1)];
-            windSpeed = hypot(u, v);
-
             % Figure 1: headwind map
-            figure; hold on; axis equal; axis off;
-            title(sprintf("Circuit: %s, Headwind acting on the car, with a %.1f m/s wind from %s", ...
-                track.Name, weather.WindSpeed, string(weather.WindDirection)));
-            patch([rX(:); NaN], [rY(:); NaN], [h(:); NaN], ...
-                'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', 4);
-
-            colormap(SimulationWrapper.getWindColorMap());
-            clim([-1 1] * max(abs(h)));
-            cb = colorbar;
-            cb.Label.String = "Headwind (m/s), negative = tailwind";
-
-            % One arrow every 100 points, the longest is 6 % of the track size
-            i = 1:100:numel(u);
-            trackSize = max(max(rX) - min(rX), max(rY) - min(rY));
-            arrowScale = 0.06 * trackSize / max(windSpeed);
-            quiver(rX(i), rY(i), u(i) * arrowScale, v(i) * arrowScale, 0, 'black');
-            hold off;
+            SimulationWrapper.plotWindMap(axes(figure), track, weather);
 
             % Figure 2: wind speed along the lap
             if showVariation
+                [u, v] = weather.getWind(track);
+                windSpeed = hypot([u u(1)], [v v(1)]);
+
                 d = linspace(0, sum(track.MiniSectorLength), numel(windSpeed));
                 largestChange = weather.WindSpeed * weather.WindVariation / 100;
 
@@ -315,12 +406,40 @@ classdef SimulationWrapper
         end
     end
 
+    % Plotting helpers
     methods(Static, Access = private)
         % Distance (m) of each race line point from the start. The last value closes the lap.
         function distance = getDistance(track)
             % MiniSectorLength(n) goes from point n-1 to point n, so we shift it by one
             sectors = [track.MiniSectorLength(2:end), track.MiniSectorLength(1)];
             distance = [0, cumsum(sectors)];
+        end
+
+        % time of each position across the lap.
+        function time = getTimeAlongLap(distance, speed)
+            nspeed = [speed(2:end), speed(1)];
+            time = [0, cumsum(diff(distance) ./ nspeed)];
+        end
+
+        % Helper function for plotting any coloured map (speed passes, curvature, headwind, delta time)
+        %   values: (1, N) vector of values to colour the track with
+        %   colours: custom color map
+        %   label: text of the colour bar
+        function [rX, rY, rZ] = plotColouredTrack(ax, track, values, withInclination, colours, label, lineWidth)
+            [rX, rY, rZ] = track.getTrackLines();
+
+            if ~withInclination
+                rZ = rZ .* 0;
+            end
+
+            axis(ax, "equal"); axis(ax, "off");
+            patch(ax, [rX(:); NaN], [rY(:); NaN], [rZ(:); NaN], [values(:); NaN], ...
+                'EdgeColor', 'interp', 'FaceColor', 'none', 'LineWidth', lineWidth);
+
+            colormap(ax, colours);
+            cb = colorbar(ax);
+            cb.Label.String = label;
+            SimulationWrapper.plotWithInclination(ax, rZ);
         end
 
         function plotWithInclination(ax, rZ)
@@ -345,6 +464,14 @@ classdef SimulationWrapper
             n = 256;
             stops  = [0 0.5 1];
             colors = [0.13 0.40 0.67; 0.88 0.88 0.88; 0.70 0.09 0.17];
+            cmap = interp1(stops, colors, linspace(0, 1, n));
+        end
+
+        % Delta color map: green = wins time, grey = 0, red = loses time.
+        function cmap = getDeltaColorMap()
+            n = 256;
+            stops  = [0 0.3 0.5 0.7 1];
+            colors = [0 0.35 0; 0 0.7 0; 0.85 0.85 0.85; 0.95 0.1 0.1; 0.5 0 0];
             cmap = interp1(stops, colors, linspace(0, 1, n));
         end
 
