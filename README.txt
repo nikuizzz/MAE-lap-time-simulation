@@ -35,8 +35,8 @@ Demo 1: rear wing on Monza (demo/demo1_rear_wing_monza)
   3_wing_0              1:20.736   not enough downforce in the corners
 
 Demo 2: wind of 5 m/s on Spa (demo/demo2_wind_spa)
-  1_wind_west           1:40.246   tailwind on most of the fast parts
-  2_wind_east           1:42.821   headwind on most of the fast parts
+  1_wind_northwest      1:40.390   tailwind on most of the fast parts
+  2_wind_southeast      1:42.967   headwind on most of the fast parts
   3_no_wind             1:41.506
 
 Demo 3: rain on Silverstone (demo/demo3_rain_silverstone)
