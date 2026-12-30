@@ -55,3 +55,9 @@ https://www.pirelli.com/global/en-ww/race/racingspot/formula-1/when-it-s-time-to
 Change from intermediates to full wets at about 118 % of the dry lap time (M. Isola, Pirelli)
 R. Vording, "Why drivers rarely use F1 wet tyres", Autosport, 19 July 2025
 https://www.autosport.com/f1/news/Why-drivers-rarely-use-F1-wet-tyres/10743379/
+
+Altitude of the tracks (altitude.csv): average height of 100 points along the outline of each circuit
+T. Bacinger, "f1-circuits" (outlines of the circuits)
+https://github.com/bacinger/f1-circuits
+NASA SRTM terrain model, 30 m resolution, read through Open Topo Data
+https://www.opentopodata.org/datasets/srtm/
